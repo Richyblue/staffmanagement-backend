@@ -5,6 +5,36 @@ const Gurantor =require("../models/Guarantor");
 
 const { Staff, Leave, Attendance } = require("../models");
 
+const SENSITIVE_STAFF_FIELDS = ["bvn", "nin_number", "bank_name", "beneficiary", "acc_number"];
+
+const canViewSensitiveStaffData = (req) => req.user && req.user.role === "Admin";
+
+const protectStaffRecord = (record, req) => {
+    if (!record) return record;
+    const data = typeof record.toJSON === "function" ? record.toJSON() : { ...record };
+    if (!canViewSensitiveStaffData(req)) {
+        for (const field of SENSITIVE_STAFF_FIELDS) {
+            if (Object.prototype.hasOwnProperty.call(data, field)) data[field] = null;
+        }
+        if (Array.isArray(data.bank_details)) {
+            data.bank_details = data.bank_details.map((item) => {
+                const safeItem = { ...item };
+                for (const field of ["bank_name", "beneficiary", "acc_number"]) {
+                    if (Object.prototype.hasOwnProperty.call(safeItem, field)) safeItem[field] = null;
+                }
+                return safeItem;
+            });
+        } else if (data.bank_details && typeof data.bank_details === "object") {
+            for (const field of ["bank_name", "beneficiary", "acc_number"]) {
+                if (Object.prototype.hasOwnProperty.call(data.bank_details, field)) data.bank_details[field] = null;
+            }
+        }
+    }
+    return data;
+};
+
+
+
 exports.createStaff=async(req,res)=>{
     try {
         const {
@@ -51,7 +81,7 @@ exports.createStaff=async(req,res)=>{
             
             
         });
-        res.status(200).json({message: "Staff created successfully", allStaff});
+        res.status(200).json({message: "Staff created successfully", allStaff: protectStaffRecord(allStaff, req)});
     } catch (error) {
         res.status(500).json({message: "Faild to created staff database"});
     }
@@ -120,7 +150,7 @@ exports.createStaffQr=async(req,res)=>{
 exports.getStaff=async(req, res)=>{
     try {
         const getall=await Staff.findAll({});
-        res.status(200).json(getall);
+        res.status(200).json(getall.map((staff) => protectStaffRecord(staff, req)));
     } catch (error) {
         res.status(500).json({message: "Faild to get staff data", error: error.message});
     }
@@ -159,7 +189,7 @@ exports.getStaffSuspendedcount = async (req, res) => {
 exports.getStaffSuspended=async(req, res)=>{
     try {
         const getallsus=await Staff.findAll({where:{is_suspended:3}});
-        res.status(200).json(getallsus);
+        res.status(200).json(getallsus.map((staff) => protectStaffRecord(staff, req)));
     } catch (error) {
         res.status(500).json({message: "Faild to get staff data", error: error.message});
     }
@@ -170,7 +200,7 @@ exports.getStaffById=async(req, res)=>{
         const {id}=req.params;
         const getallbyid=await Staff.findAll({where:{id}  
         });
-        res.status(200).json(getallbyid);
+        res.status(200).json(getallbyid.map((staff) => protectStaffRecord(staff, req)));
     } catch (error) {
         res.status(500).json({message: "Faild to Get staff data by ID", error: error.message});
     }
@@ -221,7 +251,7 @@ exports.updateStaff=async(req,res)=>{
             language: language || allStaff.language,
             role: role || allStaff.role,
         });
-        res.status(200).json({message: "Staff Updated successfully", allStaff});
+        res.status(200).json({message: "Staff Updated successfully", allStaff: protectStaffRecord(allStaff, req)});
     } catch (error) {
         res.status(500).json({message: "Faild to update staff database"});
     }
@@ -279,7 +309,7 @@ exports.getStaffDetails = async (req, res) => {
       return res.status(404).json({ error: "Staff not found" });
     }
 
-    res.json(staff);
+    res.json(protectStaffRecord(staff, req));
   } catch (error) {
     console.error("Error fetching staff details:", error);
     res.status(500).json({ error: "Internal Server Error",error: error.message });
