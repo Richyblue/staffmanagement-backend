@@ -4,10 +4,8 @@ const Leave = require("./Leave");
 const BankDetails = require("./BankDetails");
 const GoogleSheets = require("./GoogleSheets");
 
-// Sync Database
-sequelize
-  .sync({ alter: true }) // Use { force: true } to drop existing tables (DANGER: DATA LOSS)
-  .then(() => console.log("Database synced successfully"))
-  .catch((err) => console.error("Database sync error:", err));
+// Models are defined and exported here only.
+// Database synchronization is handled by server.js using sequelize.sync()
+// without alter/force, so importing models cannot modify existing tables.
 
 module.exports = { sequelize, Staff, Leave, BankDetails, ...GoogleSheets };
