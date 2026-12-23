@@ -19,6 +19,7 @@ const ExpensisRouter = require("./router/ExpensisRouter");
 const CustomerRouter = require("./router/CustomerRouter");
 const FileRouter = require("./router/FileRouter");
 const GoogleSheetsRouter = require("./router/GoogleSheetsRouter");
+const { runWorker: runGoogleSheetsWorker } = require("./workers/googleSheetsWorker");
 
 const appOrigins = (process.env.CORS_ORIGINS ||
     "https://staff-management-ebon.vercel.app,http://localhost:3000")
@@ -67,7 +68,18 @@ app.use('/api/v1/', GoogleSheetsRouter);
 sequelize.sync()
     .then(() => {
         console.log('Database synced');
-        app.listen(port, () => console.log(`Server is running on port ${port}`));
+        app.listen(port, () => {
+            console.log(`Server is running on port ${port}`);
+
+            // Optional embedded worker for Render Free Web Services.
+            // It shares this process and database connection; it is not an always-on service.
+            if (String(process.env.ENABLE_GOOGLE_SHEETS_WORKER || "").toLowerCase() === "true") {
+                runGoogleSheetsWorker({ handleSignals: false, closeConnection: false })
+                    .catch((error) => {
+                        console.error("Embedded Google Sheets worker could not start:", error);
+                    });
+            }
+        });
     })
     .catch(error => {
         console.error('Database connection/synchronization failed:', error);
