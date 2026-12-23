@@ -6,7 +6,7 @@ const {
     GoogleSheetMapping,
     GoogleSyncJob
 } = require("../models/GoogleSheets");
-const { encryptToken } = require("../services/googleTokenCrypto");
+const { encryptToken, decryptToken } = require("../services/googleTokenCrypto");
 const sequelize = require("../config/db");
 
 const ALLOWED_TARGET_FIELDS = new Set([
@@ -139,8 +139,29 @@ exports.disconnect = async (req, res) => {
     try {
         const integration = await GoogleIntegration.findOne({ where: { userId: req.user.id } });
         if (!integration) return res.status(404).json({ message: "No Google account is connected." });
-        await integration.update({ status: "disconnected", refreshTokenEncrypted: null });
-        return res.json({ message: "Google account disconnected." });
+        if (integration.refreshTokenEncrypted) {
+            try {
+                const refreshToken = decryptToken(integration.refreshTokenEncrypted);
+                await fetch("https://oauth2.googleapis.com/revoke", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                    body: new URLSearchParams({ token: refreshToken })
+                });
+            } catch (revokeError) {
+                console.warn("Google token revocation could not be confirmed:", revokeError.message);
+            }
+        }
+        await sequelize.transaction(async (transaction) => {
+            await integration.update(
+                { status: "disconnected", refreshTokenEncrypted: null },
+                { transaction }
+            );
+            await GoogleSpreadsheetConnection.update(
+                { status: "paused" },
+                { where: { integrationId: integration.id }, transaction }
+            );
+        });
+        return res.json({ message: "Google account disconnected and its spreadsheet connections paused." });
     } catch (error) {
         return res.status(500).json({ message: "Unable to disconnect Google account." });
     }
@@ -271,7 +292,7 @@ exports.requestSync = async (req, res) => {
             requestedBy: req.user.id,
             status: "queued"
         });
-        return res.status(202).json({ message: "Sync request queued for processing.", job });
+        return res.status(202).json({ message: "Sync request recorded in the queue. Automatic processing will be enabled with the sync worker in the next integration phase.", job });
     } catch (error) {
         return res.status(500).json({ message: "Unable to queue sync request." });
     }
