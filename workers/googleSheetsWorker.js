@@ -301,10 +301,20 @@ async function claimNextJob() {
     return GoogleSyncJob.findByPk(candidate.id);
 }
 
+let stopping = false;
+process.on("SIGTERM", () => {
+    stopping = true;
+    console.log("Google Sheets worker received SIGTERM; finishing the current job before shutdown.");
+});
+process.on("SIGINT", () => {
+    stopping = true;
+    console.log("Google Sheets worker received SIGINT; finishing the current job before shutdown.");
+});
+
 async function runWorker() {
     console.log("Google Sheets sync worker started.");
     await sequelize.authenticate();
-    while (true) {
+    while (!stopping) {
         try {
             const job = await claimNextJob();
             if (job) {
@@ -318,6 +328,8 @@ async function runWorker() {
             await sleep(POLL_INTERVAL_MS);
         }
     }
+    await sequelize.close();
+    console.log("Google Sheets sync worker stopped.");
 }
 
 if (require.main === module) {
