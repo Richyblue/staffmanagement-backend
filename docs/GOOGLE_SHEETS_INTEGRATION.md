@@ -60,13 +60,38 @@ All endpoints below require a valid administrator Bearer token, except the OAuth
 
 ## Running the background worker
 
-The API process only records jobs. A separate long-running worker process must be deployed from the same backend repository:
+The API process only records jobs. A separate long-running worker process must run from the backend repository directory (the directory containing this `package.json`).
+
+### Run locally on macOS, Windows, or Linux
+
+Open Terminal (macOS/Linux) or PowerShell (Windows), change into the backend project folder, install dependencies, and run the preflight check:
+
+```bash
+cd /path/to/staffmanagement-backend
+npm install
+npm run worker:google-sheets:check
+```
+
+Replace `/path/to/staffmanagement-backend` with the actual folder where you cloned/downloaded the backend. Make sure that folder has the backend `.env` file with the same database and Google OAuth settings used by the API. If the preflight passes, start the worker:
 
 ```bash
 npm run worker:google-sheets
 ```
 
-On a hosting platform that supports background workers, create a worker service using the same repository and branch, the same Node runtime, the same environment variables and database connection as the API service, and set the start command to `npm run worker:google-sheets`. Keep at least one worker running. The worker polls the database for queued jobs; multiple worker instances use a conditional status claim to reduce duplicate processing.
+Keep this terminal/process running. Stop it with Ctrl+C. This local process is suitable for development/testing; it will stop processing jobs when your computer is off or the terminal closes.
+
+### Deploy on Render
+
+Do not put this command in the frontend Vercel project or in the API service's normal web start command. Create a separate **Background Worker** service in Render:
+
+1. Choose the same backend GitHub repository and the `development/security-foundation` branch while testing.
+2. Set the Root Directory to the backend project root (leave blank if the repository itself is the backend root).
+3. Set the Build Command to `npm install`.
+4. Set the Start Command to `npm run worker:google-sheets:check && npm run worker:google-sheets`.
+5. Copy the backend API's required environment variables into the worker service, including the same database connection values, `JWT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and the exact same `GOOGLE_TOKEN_ENCRYPTION_KEY`. Keep secrets in Render environment settings; never commit them.
+6. Deploy the worker and confirm its logs show that it started and authenticated to the database.
+
+The worker and API must use the same database. Keep at least one worker running. The worker polls the database for queued jobs; multiple worker instances use a conditional status claim to reduce duplicate processing. The preflight command checks required environment variables, encryption-key length, database connectivity and required tables. It does not alter the database.
 
 Before the first import, make sure existing staff records have Employee IDs. If the employee-code backfill has not yet been run, take a database backup and run `npm run backfill:employee-codes` once from the backend project. Do not run it repeatedly as a routine sync step.
 
