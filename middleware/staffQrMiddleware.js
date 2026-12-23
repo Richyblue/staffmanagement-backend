@@ -12,7 +12,7 @@ module.exports = (req, res, next) => {
     }
     try {
         const decoded = jwt.verify(parts[1], process.env.JWT_SECRET);
-        if (decoded.purpose !== "staff_qr" || String(decoded.staffId) !== String(req.params.id)) {
+        if (decoded.purpose !== "staff_qr" || String(decoded.staffId) !== String(req.params.id || req.params.staffId)) {
             return res.status(403).json({ message: "This registration link is not valid for this staff record." });
         }
         req.staffQr = decoded;
