@@ -18,7 +18,7 @@ const cellString = (value) => value === undefined || value === null ? "" : Strin
 
 function parseDateValue(value) {
     if (typeof value === "number" && Number.isFinite(value)) {
-        const date = new Date(Date.UTC(1899, 11, 30) + Math.round(value) * 86400000);
+        const date = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);
         if (!Number.isFinite(date.getTime())) throw new Error("Date of birth is invalid.");
         return date;
     }
