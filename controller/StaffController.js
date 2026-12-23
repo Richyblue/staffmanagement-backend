@@ -1,5 +1,6 @@
 // const Staff=require("../models/Staff");
 const BankDetails=require("../models/BankDetails");
+const jwt = require("jsonwebtoken");
 const Gurantor =require("../models/Guarantor");
 // const Leave=require("../models/Leave");
 
@@ -127,6 +128,17 @@ exports.createStaffQr=async(req,res)=>{
             dob
         });
 
+        if (!process.env.JWT_SECRET) {
+            console.error("JWT_SECRET is not configured; QR registration token cannot be issued.");
+            return res.status(500).json({ success: false, message: "Registration service is not configured." });
+        }
+
+        const qrToken = jwt.sign(
+            { purpose: "staff_qr", staffId: allStaff.id },
+            process.env.JWT_SECRET,
+            { expiresIn: "2h" }
+        );
+
         return res.status(201).json({
             success: true,
             message: "Staff registration submitted successfully.",
@@ -135,7 +147,8 @@ exports.createStaffQr=async(req,res)=>{
                 first_name: allStaff.first_name,
                 last_name: allStaff.last_name,
                 email: allStaff.email
-            }
+            },
+            qrToken
         });
     } catch (error) {
         console.error("QR staff registration error:", error);
