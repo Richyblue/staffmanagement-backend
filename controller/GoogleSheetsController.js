@@ -284,10 +284,11 @@ exports.requestSync = async (req, res) => {
     try {
         const connection = await findOwnedConnection(req.params.connectionId, req.user.id);
         if (!connection) return res.status(404).json({ message: "Spreadsheet connection not found." });
-        const mappingCount = await GoogleSheetMapping.count({
-            where: { connectionId: connection.id, isEnabled: true }
+        if (connection.status !== "active") return res.status(409).json({ message: "This spreadsheet connection is paused. Activate it before requesting a sync." });
+        const employeeCodeMapping = await GoogleSheetMapping.findOne({
+            where: { connectionId: connection.id, targetField: "employee_code", isEnabled: true }
         });
-        if (!mappingCount) return res.status(409).json({ message: "Configure at least one column mapping before requesting a sync." });
+        if (!employeeCodeMapping) return res.status(409).json({ message: "An enabled Employee ID mapping is required before requesting a sync." });
         const job = await GoogleSyncJob.create({
             connectionId: connection.id,
             requestedBy: req.user.id,
