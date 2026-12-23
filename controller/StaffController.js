@@ -71,18 +71,18 @@ exports.createStaffQr=async(req,res)=>{
             address,
             gender,
             marital_status,
-            bvn,
             language,
-            role,
-            bank_name,
-            beneficiary,
-            acc_number,
-            nin_number,
             dob
-            
-        }=req.body;
+        } = req.body;
 
-        const allStaff=await Staff.create({
+        if (!first_name || !last_name || !email || !phone) {
+            return res.status(400).json({
+                success: false,
+                message: "First name, last name, email and phone are required."
+            });
+        }
+
+        const allStaff = await Staff.create({
             first_name,
             last_name,
             email,
@@ -93,20 +93,26 @@ exports.createStaffQr=async(req,res)=>{
             address,
             gender,
             marital_status,
-            bvn,
             language,
-            role,
-            bank_name,
-            beneficiary,
-            acc_number,
-            nin_number,
             dob
-            
-            
         });
-        res.status(200).json({message: "Staff created successfully", allStaff});
+
+        return res.status(201).json({
+            success: true,
+            message: "Staff registration submitted successfully.",
+            staff: {
+                id: allStaff.id,
+                first_name: allStaff.first_name,
+                last_name: allStaff.last_name,
+                email: allStaff.email
+            }
+        });
     } catch (error) {
-        res.status(500).json({message: "Faild to created staff database"});
+        console.error("QR staff registration error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to submit staff registration."
+        });
     }
 };
 
