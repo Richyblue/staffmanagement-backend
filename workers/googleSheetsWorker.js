@@ -1,5 +1,6 @@
 require("dotenv").config();
 
+const { Op } = require("sequelize");
 const sequelize = require("../config/db");
 const Staff = require("../models/Staff");
 const { GoogleIntegration, GoogleSpreadsheetConnection, GoogleSheetMapping, GoogleSyncJob, GoogleSyncLog } = require("../models/GoogleSheets");
@@ -76,7 +77,9 @@ async function refreshGoogleAccessToken(integration) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.access_token) {
         if (data.error === "invalid_grant") await integration.update({ status: "error" });
-        throw new Error(data.error_description || "Google access token refresh failed.");
+        const error = new Error(data.error_description || "Google access token refresh failed.");
+        error.retryable = response.status === 429 || response.status >= 500;
+        throw error;
     }
     return data.access_token;
 }
@@ -96,7 +99,9 @@ async function fetchSpreadsheetRows(connection, accessToken) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-        throw new Error(data.error && data.error.message ? data.error.message : "Google Sheets API request failed.");
+        const error = new Error(data.error && data.error.message ? data.error.message : "Google Sheets API request failed.");
+        error.retryable = response.status === 429 || response.status >= 500;
+        throw error;
     }
     const values = Array.isArray(data.values) ? data.values : [];
     const headers = (values[0] || []).map((value) => String(value === null || value === undefined ? "" : value).trim());
@@ -236,6 +241,26 @@ async function processJob(job) {
         });
     } catch (error) {
         console.error("Google Sheets sync job " + job.id + " failed:", error.message);
+        const attemptCount = Number(job.attemptCount || 1);
+        const retryableNetworkError = error.retryable === true ||
+            error.name === "TypeError" ||
+            error.name === "TimeoutError" ||
+            error.name === "AbortError";
+        const safeToRetry = rowsUpdated === 0 && rowsSkipped === 0 && rowsFailed === 0;
+        if (retryableNetworkError && safeToRetry && attemptCount < 3) {
+            const delayMs = Math.min(120000, 30000 * Math.pow(2, attemptCount - 1));
+            await job.update({
+                status: "queued",
+                rowsRead,
+                rowsUpdated,
+                rowsSkipped,
+                rowsFailed,
+                errorMessage: "Temporary Google API/network issue. Retry " + (attemptCount + 1) + " scheduled.",
+                nextAttemptAt: new Date(Date.now() + delayMs),
+                completedAt: null
+            });
+            return;
+        }
         await job.update({
             status: "failed",
             rowsRead,
@@ -243,6 +268,7 @@ async function processJob(job) {
             rowsSkipped,
             rowsFailed,
             errorMessage: String(error.message || "Google Sheets synchronization failed.").slice(0, 6000),
+            nextAttemptAt: null,
             completedAt: new Date()
         });
     }
@@ -250,12 +276,25 @@ async function processJob(job) {
 
 async function claimNextJob() {
     const candidate = await GoogleSyncJob.findOne({
-        where: { status: "queued" },
+        where: {
+            status: "queued",
+            [Op.or]: [
+                { nextAttemptAt: null },
+                { nextAttemptAt: { [Op.lte]: new Date() } }
+            ]
+        },
         order: [["createdAt", "ASC"], ["id", "ASC"]]
     });
     if (!candidate) return null;
     const [claimed] = await GoogleSyncJob.update(
-        { status: "processing", startedAt: new Date(), completedAt: null, errorMessage: null },
+        {
+            status: "processing",
+            attemptCount: Number(candidate.attemptCount || 0) + 1,
+            nextAttemptAt: null,
+            startedAt: new Date(),
+            completedAt: null,
+            errorMessage: null
+        },
         { where: { id: candidate.id, status: "queued" } }
     );
     if (!claimed) return null;
