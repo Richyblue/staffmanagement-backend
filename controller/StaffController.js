@@ -130,7 +130,7 @@ exports.createStaffQr=async(req,res)=>{
         return res.status(201).json({
             success: true,
             message: "Staff registration submitted successfully.",
-            staff: {
+            allStaff: {
                 id: allStaff.id,
                 first_name: allStaff.first_name,
                 last_name: allStaff.last_name,
