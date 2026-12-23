@@ -5,10 +5,9 @@ const {
     GoogleSpreadsheetConnection,
     GoogleSheetMapping,
     GoogleSyncJob,
-    GoogleSyncLog
+    GoogleSyncJob
 } = require("../models/GoogleSheets");
 const { encryptToken } = require("../services/googleTokenCrypto");
-const { Op } = require("sequelize");
 const sequelize = require("../config/db");
 
 const ALLOWED_TARGET_FIELDS = new Set([
@@ -30,15 +29,12 @@ const frontendRedirect = (status) => {
 };
 
 const findOwnedConnection = async (connectionId, userId) => {
-    return GoogleSpreadsheetConnection.findOne({
-        where: { id: connectionId },
-        include: [{
-            model: GoogleIntegration,
-            as: "integration",
-            where: { userId, status: "connected" },
-            required: true
-        }]
+    const connection = await GoogleSpreadsheetConnection.findByPk(connectionId);
+    if (!connection) return null;
+    const integration = await GoogleIntegration.findOne({
+        where: { id: connection.integrationId, userId, status: "connected" }
     });
+    return integration ? connection : null;
 };
 
 exports.getStatus = async (req, res) => {
