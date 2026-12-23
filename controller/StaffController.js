@@ -48,13 +48,13 @@ exports.createStaff=async(req,res)=>{
             address,
             gender,
             marital_status,
-            bvn: canViewSensitiveStaffData(req) ? bvn : null,
+            bvn,
             language,
             role,
-            bank_name: canViewSensitiveStaffData(req) ? bank_name : null,
-            beneficiary: canViewSensitiveStaffData(req) ? beneficiary : null,
-            acc_number: canViewSensitiveStaffData(req) ? acc_number : null,
-            nin_number: canViewSensitiveStaffData(req) ? nin_number : null,
+            bank_name,
+            beneficiary,
+            acc_number,
+            nin_number,
             dob
             
         }=req.body;
@@ -70,13 +70,13 @@ exports.createStaff=async(req,res)=>{
             address,
             gender,
             marital_status,
-            bvn,
+            bvn: canViewSensitiveStaffData(req) ? bvn : null,
             language,
             role,
-            bank_name,
-            beneficiary,
-            acc_number,
-            nin_number,
+            bank_name: canViewSensitiveStaffData(req) ? bank_name : null,
+            beneficiary: canViewSensitiveStaffData(req) ? beneficiary : null,
+            acc_number: canViewSensitiveStaffData(req) ? acc_number : null,
+            nin_number: canViewSensitiveStaffData(req) ? nin_number : null,
             dob
             
             
