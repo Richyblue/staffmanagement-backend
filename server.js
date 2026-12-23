@@ -18,6 +18,7 @@ const InventoryRoute = require("./router/inventryRouter");
 const ExpensisRouter = require("./router/ExpensisRouter");
 const CustomerRouter = require("./router/CustomerRouter");
 const FileRouter = require("./router/FileRouter");
+const GoogleSheetsRouter = require("./router/GoogleSheetsRouter");
 
 const appOrigins = (process.env.CORS_ORIGINS ||
     "https://staff-management-ebon.vercel.app,http://localhost:3000")
@@ -61,6 +62,7 @@ app.use('/api/v1/', InventoryRoute);
 app.use('/api/v1/', ExpensisRouter);
 app.use('/api/v1/', CustomerRouter);
 app.use('/api/v1/', FileRouter);
+app.use('/api/v1/', GoogleSheetsRouter);
 
 sequelize.sync()
     .then(() => {
