@@ -1,6 +1,8 @@
 require("dotenv").config();
 
-const { sequelize, Staff, GoogleIntegration, GoogleSpreadsheetConnection, GoogleSheetMapping, GoogleSyncJob, GoogleSyncLog } = require("../models");
+const sequelize = require("../config/db");
+const Staff = require("../models/Staff");
+const { GoogleIntegration, GoogleSpreadsheetConnection, GoogleSheetMapping, GoogleSyncJob, GoogleSyncLog } = require("../models/GoogleSheets");
 const { decryptToken } = require("../services/googleTokenCrypto");
 
 const MAX_DATA_ROWS = 5000;
@@ -194,14 +196,19 @@ async function processJob(job) {
             throw new Error("Missing required spreadsheet column(s): " + missingRequiredHeaders.map((item) => item.sourceColumn).join(", "));
         }
 
-        const dataRows = sheet.rows.filter((row) => Array.isArray(row) && row.some((cell) => cellString(cell) !== ""));
-        rowsRead = dataRows.length;
+        const employeeCodeHeader = normalizeHeader(employeeCodeMapping.sourceColumn);
+        if (!headerIndexes.has(employeeCodeHeader)) {
+            throw new Error("The mapped Employee ID column " + employeeCodeMapping.sourceColumn + " was not found in the configured header row.");
+        }
+        const dataRows = sheet.rows;
+        rowsRead = dataRows.filter((row) => Array.isArray(row) && row.some((cell) => cellString(cell) !== "")).length;
         await job.update({ rowsRead });
         const seenEmployeeCodes = new Set();
 
         for (let index = 0; index < dataRows.length; index += 1) {
             const row = dataRows[index];
             const actualRowNumber = Number(connection.headerRow) + index + 1;
+            if (!Array.isArray(row) || !row.some((cell) => cellString(cell) !== "")) continue;
             try {
                 const action = await processDataRow({ job, row, rowNumber: actualRowNumber, headerIndexes, mappings, seenEmployeeCodes });
                 if (action === "updated") rowsUpdated += 1;
