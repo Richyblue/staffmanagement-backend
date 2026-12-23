@@ -48,13 +48,13 @@ exports.createStaff=async(req,res)=>{
             address,
             gender,
             marital_status,
-            bvn,
+            bvn: canViewSensitiveStaffData(req) ? bvn : null,
             language,
             role,
-            bank_name,
-            beneficiary,
-            acc_number,
-            nin_number,
+            bank_name: canViewSensitiveStaffData(req) ? bank_name : null,
+            beneficiary: canViewSensitiveStaffData(req) ? beneficiary : null,
+            acc_number: canViewSensitiveStaffData(req) ? acc_number : null,
+            nin_number: canViewSensitiveStaffData(req) ? nin_number : null,
             dob
             
         }=req.body;
@@ -247,7 +247,7 @@ exports.updateStaff=async(req,res)=>{
             address: address || allStaff.address,
             gender: gender || allStaff.gender,
             marital_status: marital_status || allStaff.marital_status,
-            bvn:bvn || allStaff.bvn,
+            bvn: canViewSensitiveStaffData(req) && bvn !== undefined ? bvn : allStaff.bvn,
             language: language || allStaff.language,
             role: role || allStaff.role,
         });
