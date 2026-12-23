@@ -16,5 +16,6 @@ router.get("/google-sheets/spreadsheets/:connectionId/mappings", GoogleSheets.ge
 router.put("/google-sheets/spreadsheets/:connectionId/mappings", GoogleSheets.saveMappings);
 router.post("/google-sheets/spreadsheets/:connectionId/sync", GoogleSheets.requestSync);
 router.get("/google-sheets/spreadsheets/:connectionId/sync-jobs", GoogleSheets.getSyncJobs);
+router.get("/google-sheets/spreadsheets/:connectionId/sync-jobs/:jobId/logs", GoogleSheets.getSyncJobLogs);
 
 module.exports = router;
