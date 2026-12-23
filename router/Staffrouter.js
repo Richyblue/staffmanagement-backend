@@ -3,9 +3,10 @@ const router=express.Router();
 const Staff=require("../controller/StaffController");
 const authMiddleware=require("../middleware/authMiddleware");
 const requireAdmin=require("../middleware/requireAdmin");
+const staffQrMiddleware=require("../middleware/staffQrMiddleware");
 
 router.post('/staffqr',Staff.createStaffQr);
-router.put('/staff/othersqr/:id',Staff.updateStaffOthersqr);
+router.put('/staff/othersqr/:id',staffQrMiddleware,Staff.updateStaffOthersqr);
 router.post('/staff',authMiddleware, Staff.createStaff);
 router.get('/staff',authMiddleware, Staff.getStaff);
 router.put('/staff/:id',authMiddleware, Staff.updateStaff);
