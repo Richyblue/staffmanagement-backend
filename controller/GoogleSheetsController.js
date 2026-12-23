@@ -23,8 +23,37 @@ const getGoogleConfig = () => {
     return { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI };
 };
 
-const frontendRedirect = (status) => {
-    const base = (process.env.FRONTEND_URL || "https://staff-management-ebon.vercel.app").replace(/\/$/, "");
+const getAllowedFrontendOrigins = () => {
+    const configured = [
+        ...(process.env.CORS_ORIGINS || "").split(","),
+        process.env.FRONTEND_URL || "https://staff-management-ebon.vercel.app"
+    ];
+    return Array.from(new Set(configured.map((value) => {
+        try {
+            return new URL(value.trim()).origin;
+        } catch {
+            return null;
+        }
+    }).filter(Boolean)));
+};
+
+const resolveFrontendOrigin = (candidate) => {
+    const allowedOrigins = getAllowedFrontendOrigins();
+    try {
+        const requestedOrigin = new URL(candidate).origin;
+        if (allowedOrigins.includes(requestedOrigin)) return requestedOrigin;
+    } catch {
+        // Use the configured frontend fallback when the OAuth state has no valid origin.
+    }
+    try {
+        return new URL(process.env.FRONTEND_URL || "https://staff-management-ebon.vercel.app").origin;
+    } catch {
+        return "https://staff-management-ebon.vercel.app";
+    }
+};
+
+const frontendRedirect = (status, origin) => {
+    const base = resolveFrontendOrigin(origin);
     return `${base}/integrations?google=${encodeURIComponent(status)}`;
 };
 
@@ -57,7 +86,11 @@ exports.startOAuth = async (req, res) => {
     try {
         const config = getGoogleConfig();
         const state = jwt.sign(
-            { purpose: "google_sheets_oauth", userId: req.user.id },
+            {
+                purpose: "google_sheets_oauth",
+                userId: req.user.id,
+                frontendOrigin: resolveFrontendOrigin(req.headers.origin)
+            },
             process.env.JWT_SECRET,
             { expiresIn: "10m", issuer: "staff-management" }
         );
@@ -78,17 +111,21 @@ exports.startOAuth = async (req, res) => {
 };
 
 exports.oauthCallback = async (req, res) => {
+    let callbackFrontendOrigin = null;
     try {
-        if (req.query.error) return res.redirect(frontendRedirect("cancelled"));
-        const config = getGoogleConfig();
         const { code, state } = req.query;
-        if (!code || !state) return res.redirect(frontendRedirect("invalid_callback"));
+        if (!state) return res.redirect(frontendRedirect("invalid_state"));
 
         const decoded = jwt.verify(state, process.env.JWT_SECRET, { issuer: "staff-management" });
         if (decoded.purpose !== "google_sheets_oauth" || !decoded.userId) {
             return res.redirect(frontendRedirect("invalid_state"));
         }
+        callbackFrontendOrigin = resolveFrontendOrigin(decoded.frontendOrigin);
 
+        if (req.query.error) return res.redirect(frontendRedirect("cancelled", callbackFrontendOrigin));
+        if (!code) return res.redirect(frontendRedirect("invalid_callback", callbackFrontendOrigin));
+
+        const config = getGoogleConfig();
         const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -103,7 +140,7 @@ exports.oauthCallback = async (req, res) => {
         const tokenData = await tokenResponse.json();
         if (!tokenResponse.ok || !tokenData.access_token) {
             console.error("Google OAuth token exchange failed:", tokenData.error || tokenResponse.status);
-            return res.redirect(frontendRedirect("connection_failed"));
+            return res.redirect(frontendRedirect("connection_failed", callbackFrontendOrigin));
         }
 
         const profileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
@@ -117,7 +154,7 @@ exports.oauthCallback = async (req, res) => {
             : existing?.refreshTokenEncrypted;
 
         if (!refreshToken) {
-            return res.redirect(frontendRedirect("refresh_token_missing"));
+            return res.redirect(frontendRedirect("refresh_token_missing", callbackFrontendOrigin));
         }
 
         await GoogleIntegration.upsert({
@@ -129,10 +166,10 @@ exports.oauthCallback = async (req, res) => {
             connectedAt: new Date()
         });
 
-        return res.redirect(frontendRedirect("connected"));
+        return res.redirect(frontendRedirect("connected", callbackFrontendOrigin));
     } catch (error) {
         console.error("Google OAuth callback failed:", error.message);
-        return res.redirect(frontendRedirect("connection_failed"));
+        return res.redirect(frontendRedirect("connection_failed", callbackFrontendOrigin));
     }
 };
 
