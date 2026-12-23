@@ -5,7 +5,8 @@
   "scripts": {
     "server": "nodemon",
     "backfill:employee-codes": "node scripts/backfillEmployeeCodes.js",
-    "worker:google-sheets": "node workers/googleSheetsWorker.js"
+    "worker:google-sheets": "node workers/googleSheetsWorker.js",
+    "worker:google-sheets:check": "node scripts/checkGoogleSheetsWorkerConfig.js"
   },
   "keywords": [],
   "author": "",
