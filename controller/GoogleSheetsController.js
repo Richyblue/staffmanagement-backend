@@ -4,7 +4,8 @@ const {
     GoogleIntegration,
     GoogleSpreadsheetConnection,
     GoogleSheetMapping,
-    GoogleSyncJob
+    GoogleSyncJob,
+    GoogleSyncLog
 } = require("../models/GoogleSheets");
 const { encryptToken, decryptToken } = require("../services/googleTokenCrypto");
 const sequelize = require("../config/db");
@@ -292,7 +293,7 @@ exports.requestSync = async (req, res) => {
             requestedBy: req.user.id,
             status: "queued"
         });
-        return res.status(202).json({ message: "Sync request recorded in the queue. Automatic processing will be enabled with the sync worker in the next integration phase.", job });
+        return res.status(202).json({ message: "Sync request queued. The background worker will process it shortly.", job });
     } catch (error) {
         return res.status(500).json({ message: "Unable to queue sync request." });
     }
@@ -310,5 +311,25 @@ exports.getSyncJobs = async (req, res) => {
         return res.json({ jobs });
     } catch (error) {
         return res.status(500).json({ message: "Unable to load sync history." });
+    }
+};
+
+
+exports.getSyncJobLogs = async (req, res) => {
+    try {
+        const connection = await findOwnedConnection(req.params.connectionId, req.user.id);
+        if (!connection) return res.status(404).json({ message: "Spreadsheet connection not found." });
+        const job = await GoogleSyncJob.findOne({
+            where: { id: req.params.jobId, connectionId: connection.id }
+        });
+        if (!job) return res.status(404).json({ message: "Sync job not found." });
+        const logs = await GoogleSyncLog.findAll({
+            where: { jobId: job.id },
+            order: [["rowNumber", "ASC"], ["id", "ASC"]],
+            limit: 500
+        });
+        return res.json({ job, logs, truncated: logs.length === 500 });
+    } catch (error) {
+        return res.status(500).json({ message: "Unable to load sync row details." });
     }
 };
