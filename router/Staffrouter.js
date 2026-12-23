@@ -23,6 +23,8 @@ router.put('/staff/terminate/:id',authMiddleware, requireAdmin, Staff.updateStaf
 router.put('/staff/status/:id',authMiddleware, requireAdmin, Staff.updateStaffStatusTwo);
 router.post('/checkMail' , Staff.checkEmail);
 router.post('/staff/gurantor/:staffId',authMiddleware, Staff.createGurantors);
+router.post('/staff/gurantor/qr/:staffId',staffQrMiddleware, Staff.createGurantors);
+router.get('/staff/gurantor/qr/:staffId',staffQrMiddleware, Staff.getGuarantorsByStaffId);
 router.get("/staff/:staffId", authMiddleware, Staff.getGuarantorsByStaffId);
 router.get("/staffcount", authMiddleware, Staff.getStaffcount);
 router.get("/staffsuspendedcount", authMiddleware, Staff.getStaffSuspendedcount);
