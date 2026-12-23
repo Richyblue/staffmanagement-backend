@@ -15,10 +15,8 @@ const requiredEnvironment = [
     "DB_USERNAME",
     "DB_HOST",
     "DIALECT",
-    "JWT_SECRET",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
-    "GOOGLE_REDIRECT_URI",
     "GOOGLE_TOKEN_ENCRYPTION_KEY"
 ];
 
@@ -26,16 +24,6 @@ function validateEnvironment() {
     const missing = requiredEnvironment.filter((key) => !String(process.env[key] || "").trim());
     if (missing.length) {
         throw new Error("Missing required environment variable(s): " + missing.join(", "));
-    }
-
-    let redirect;
-    try {
-        redirect = new URL(process.env.GOOGLE_REDIRECT_URI);
-    } catch {
-        throw new Error("GOOGLE_REDIRECT_URI must be a valid absolute URL.");
-    }
-    if (!["http:", "https:"].includes(redirect.protocol)) {
-        throw new Error("GOOGLE_REDIRECT_URI must use HTTP or HTTPS.");
     }
 
     let encryptionKey;
