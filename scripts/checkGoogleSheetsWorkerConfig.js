@@ -42,6 +42,47 @@ function validateEnvironment() {
     }
 }
 
+function getTableName(model) {
+    const table = model.getTableName();
+    return typeof table === "string" ? table : table.tableName;
+}
+
+async function validateDatabaseSchema(models) {
+    const queryInterface = sequelize.getQueryInterface();
+    const existingTables = await queryInterface.showAllTables();
+    const existing = new Set(existingTables.map((table) =>
+        String(typeof table === "string" ? table : table.tableName).toLowerCase()
+    ));
+
+    const missingTables = models
+        .map(getTableName)
+        .filter((table) => !existing.has(String(table).toLowerCase()));
+
+    if (missingTables.length) {
+        throw new Error(
+            "Required database table(s) are missing: " + missingTables.join(", ") +
+            ". Apply the reviewed database schema changes after taking a backup, then run this check again."
+        );
+    }
+
+    const schemaProblems = [];
+    for (const model of models) {
+        const tableName = getTableName(model);
+        const actualColumns = await queryInterface.describeTable(tableName);
+        const actual = new Set(Object.keys(actualColumns).map((column) => column.toLowerCase()));
+        const expected = Object.values(model.rawAttributes)
+            .map((attribute) => String(attribute.field || attribute.fieldName).toLowerCase());
+        const missingColumns = expected.filter((column) => !actual.has(column));
+        if (missingColumns.length) {
+            schemaProblems.push(tableName + ": " + missingColumns.join(", "));
+        }
+    }
+
+    if (schemaProblems.length) {
+        throw new Error("Database table(s) are missing model columns: " + schemaProblems.join(" | "));
+    }
+}
+
 async function main() {
     validateEnvironment();
     console.log("Google Sheets worker environment variables: OK");
@@ -49,33 +90,18 @@ async function main() {
     await sequelize.authenticate();
     console.log("Database connection: OK");
 
-    const requiredTables = [
+    const models = [
         Staff,
         GoogleIntegration,
         GoogleSpreadsheetConnection,
         GoogleSheetMapping,
         GoogleSyncJob,
         GoogleSyncLog
-    ].map((model) => {
-        const table = model.getTableName();
-        return typeof table === "string" ? table : table.tableName;
-    });
+    ];
 
-    const existingTables = await sequelize.getQueryInterface().showAllTables();
-    const existing = new Set(existingTables.map((table) =>
-        String(typeof table === "string" ? table : table.tableName).toLowerCase()
-    ));
-    const missingTables = requiredTables.filter((table) => !existing.has(String(table).toLowerCase()));
-
-    if (missingTables.length) {
-        throw new Error(
-            "Required database table(s) are missing: " + missingTables.join(", ") +
-            ". Deploy the backend schema changes after taking a database backup, then run this check again."
-        );
-    }
-
-    console.log("Required staff and Google Sheets tables: OK");
-    console.log("Preflight passed. The worker is ready to start; this check did not modify the database.");
+    await validateDatabaseSchema(models);
+    console.log("Required staff and Google Sheets tables and columns: OK");
+    console.log("Preflight passed. This check did not modify the database.");
 }
 
 main()
