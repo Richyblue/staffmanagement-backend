@@ -38,6 +38,7 @@ const GoogleSyncJob = sequelize.define("google_sync_job", {
     rowsCreated: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     rowsUpdated: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     rowsSkipped: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    rowsFailed: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     errorMessage: { type: DataTypes.TEXT, allowNull: true },
     startedAt: { type: DataTypes.DATE, allowNull: true },
     completedAt: { type: DataTypes.DATE, allowNull: true }
