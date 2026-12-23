@@ -303,14 +303,15 @@ async function claimNextJob() {
 }
 
 let stopping = false;
-process.on("SIGTERM", () => {
-    stopping = true;
-    console.log("Google Sheets worker received SIGTERM; finishing the current job before shutdown.");
-});
-process.on("SIGINT", () => {
-    stopping = true;
-    console.log("Google Sheets worker received SIGINT; finishing the current job before shutdown.");
-});
+
+function registerShutdownHandlers() {
+    const stop = (signal) => {
+        stopping = true;
+        console.log("Google Sheets worker received " + signal + "; finishing the current job before shutdown.");
+    };
+    process.once("SIGTERM", () => stop("SIGTERM"));
+    process.once("SIGINT", () => stop("SIGINT"));
+}
 
 async function failStaleJobs() {
     const staleBefore = new Date(Date.now() - STALE_JOB_MINUTES * 60 * 1000);
@@ -333,7 +334,11 @@ async function failStaleJobs() {
     }
 }
 
-async function runWorker() {
+async function runWorker(options = {}) {
+    const handleSignals = options.handleSignals !== false;
+    const closeConnection = options.closeConnection !== false;
+    stopping = false;
+    if (handleSignals) registerShutdownHandlers();
     console.log("Google Sheets sync worker started.");
     await sequelize.authenticate();
     await failStaleJobs();
@@ -352,7 +357,7 @@ async function runWorker() {
             await sleep(POLL_INTERVAL_MS);
         }
     }
-    await sequelize.close();
+    if (closeConnection) await sequelize.close();
     console.log("Google Sheets sync worker stopped.");
 }
 
