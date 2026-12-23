@@ -27,10 +27,23 @@ const appOrigins = (process.env.CORS_ORIGINS ||
     .map(origin => origin.trim())
     .filter(Boolean);
 
+const isAllowedStaffManagementVercelDeployment = (origin) => {
+    if (!origin) return false;
+    try {
+        const url = new URL(origin);
+        if (url.protocol !== "https:") return false;
+        // Allow immutable deployment/preview URLs belonging to this Vercel project.
+        // The project slug and team domain are fixed; arbitrary Vercel sites are not allowed.
+        return /^staff-management-[a-z0-9-]+-richard-jimmys-projects\\.vercel\\.app$/i.test(url.hostname);
+    } catch {
+        return false;
+    }
+};
+
 app.use(cors({
     origin(origin, callback) {
         // Permit server-to-server and command-line requests without an Origin header.
-        if (!origin || appOrigins.includes(origin)) {
+        if (!origin || appOrigins.includes(origin) || isAllowedStaffManagementVercelDeployment(origin)) {
             return callback(null, true);
         }
         return callback(new Error("Origin not allowed by CORS"));
