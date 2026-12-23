@@ -34,6 +34,8 @@ const GoogleSyncJob = sequelize.define("google_sync_job", {
     connectionId: { type: DataTypes.INTEGER, allowNull: false },
     requestedBy: { type: DataTypes.INTEGER, allowNull: false },
     status: { type: DataTypes.ENUM("queued", "processing", "completed", "failed", "cancelled"), allowNull: false, defaultValue: "queued" },
+    attemptCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    nextAttemptAt: { type: DataTypes.DATE, allowNull: true },
     rowsRead: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     rowsCreated: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     rowsUpdated: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
