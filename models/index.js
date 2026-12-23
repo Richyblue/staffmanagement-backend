@@ -2,6 +2,7 @@ const sequelize = require("../config/db");
 const Staff = require("./Staff");
 const Leave = require("./Leave");
 const BankDetails = require("./BankDetails");
+const GoogleSheets = require("./GoogleSheets");
 
 // Sync Database
 sequelize
@@ -9,4 +10,4 @@ sequelize
   .then(() => console.log("Database synced successfully"))
   .catch((err) => console.error("Database sync error:", err));
 
-module.exports = { sequelize, Staff, Leave, BankDetails };
+module.exports = { sequelize, Staff, Leave, BankDetails, ...GoogleSheets };
