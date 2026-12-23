@@ -11,6 +11,7 @@ const configuredPollInterval = Number(process.env.GOOGLE_SHEETS_WORKER_POLL_MS |
 const POLL_INTERVAL_MS = Number.isInteger(configuredPollInterval) && configuredPollInterval >= 1000 && configuredPollInterval <= 60000
     ? configuredPollInterval
     : 5000;
+const STALE_JOB_MINUTES = 15;
 const ALLOWED_FIELDS = new Set([
     "first_name", "last_name", "email", "phone", "country", "state",
     "city", "address", "gender", "marital_status", "language", "dob"
@@ -311,11 +312,34 @@ process.on("SIGINT", () => {
     console.log("Google Sheets worker received SIGINT; finishing the current job before shutdown.");
 });
 
+async function failStaleJobs() {
+    const staleBefore = new Date(Date.now() - STALE_JOB_MINUTES * 60 * 1000);
+    const [failedCount] = await GoogleSyncJob.update(
+        {
+            status: "failed",
+            errorMessage: "The background worker stopped updating this job. Request a new sync after checking the worker service.",
+            nextAttemptAt: null,
+            completedAt: new Date()
+        },
+        {
+            where: {
+                status: "processing",
+                updatedAt: { [Op.lte]: staleBefore }
+            }
+        }
+    );
+    if (failedCount > 0) {
+        console.warn("Marked " + failedCount + " stale Google Sheets sync job(s) as failed.");
+    }
+}
+
 async function runWorker() {
     console.log("Google Sheets sync worker started.");
     await sequelize.authenticate();
+    await failStaleJobs();
     while (!stopping) {
         try {
+            await failStaleJobs();
             const job = await claimNextJob();
             if (job) {
                 console.log("Processing Google Sheets sync job " + job.id + ".");
