@@ -20,8 +20,19 @@ const CustomerRouter=require("./router/CustomerRouter");
 const FileRouter=require("./router/FileRouter");
 // require('./config/passport'); // Initialize Passport strategies
 
+// Explicitly handle browser preflight requests before any other middleware/routes.
+// Reflect the requesting origin, while keeping the API's existing permissive CORS
+// behavior. This is compatible with the current token-based login flow.
+const corsOptions = {
+    origin: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
+    optionsSuccessStatus: 204
+};
 
-app.use(cors());
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
+
 app.use(bodyParser.json());
 const port=process.env.PORT || 8000;
 // Middleware
@@ -44,8 +55,6 @@ app.use(passport.session());
 // Serve static files from the "uploads" directory
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
-
-
 app.use('/api/v1/', StaffRouter);
 app.use('/api/v1/', BankRouter);
 app.use('/api/v1/', Userrouter);
@@ -61,6 +70,6 @@ app.use('/api/v1/', FileRouter);
 sequelize.sync().then(() => {
     console.log('Database synced');
 
-app.listen(port, ()=> console.log(`Server is running on port ${port}`));
+    app.listen(port, ()=> console.log(`Server is running on port ${port}`));
 
 });
