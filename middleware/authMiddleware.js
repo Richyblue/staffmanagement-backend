@@ -3,27 +3,27 @@ const jwt = require('jsonwebtoken');
 
 const authMiddleware = (req, res, next) => {
     try {
-        // Get the token from the Authorization header
         const authHeader = req.header('Authorization');
         if (!authHeader) {
             return res.status(401).json({ message: 'Access denied. No token provided.' });
         }
 
-        // Ensure token is in the "Bearer <token>" format
         const parts = authHeader.split(' ');
-        if (parts.length !== 2 || parts[0] !== 'Bearer') {
+        if (parts.length !== 2 || parts[0] !== 'Bearer' || !parts[1]) {
             return res.status(401).json({ message: 'Access denied. Invalid token format.' });
         }
 
-        const token = parts[1]; // Extract the actual token
+        if (!process.env.JWT_SECRET) {
+            console.error('JWT_SECRET is not configured.');
+            return res.status(500).json({ message: 'Authentication service is not configured.' });
+        }
 
-        // Verify the token
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = decoded; // Attach the decoded token payload to the request object
-        next(); // Proceed to the next middleware or route handler
+        const decoded = jwt.verify(parts[1], process.env.JWT_SECRET);
+        req.user = decoded;
+        return next();
     } catch (err) {
-        console.error('Token verification error:', err);
-        res.status(400).json({ message: 'Invalid token.' });
+        console.error('Token verification error:', err.message);
+        return res.status(401).json({ message: 'Invalid or expired token.' });
     }
 };
 
