@@ -6,7 +6,10 @@ const { GoogleIntegration, GoogleSpreadsheetConnection, GoogleSheetMapping, Goog
 const { decryptToken } = require("../services/googleTokenCrypto");
 
 const MAX_DATA_ROWS = 5000;
-const POLL_INTERVAL_MS = Number(process.env.GOOGLE_SHEETS_WORKER_POLL_MS || 5000);
+const configuredPollInterval = Number(process.env.GOOGLE_SHEETS_WORKER_POLL_MS || 5000);
+const POLL_INTERVAL_MS = Number.isInteger(configuredPollInterval) && configuredPollInterval >= 1000 && configuredPollInterval <= 60000
+    ? configuredPollInterval
+    : 5000;
 const ALLOWED_FIELDS = new Set([
     "first_name", "last_name", "email", "phone", "country", "state",
     "city", "address", "gender", "marital_status", "language", "dob"
@@ -117,7 +120,7 @@ async function writeRowLog(jobId, rowNumber, employeeCode, action, message, tran
     await GoogleSyncLog.create({
         jobId,
         rowNumber,
-        employeeCode: employeeCode || null,
+        employeeCode: employeeCode ? String(employeeCode).slice(0, 32) : null,
         action,
         message: String(message || "").slice(0, 6000)
     }, transaction ? { transaction } : undefined);
