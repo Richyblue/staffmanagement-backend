@@ -4,7 +4,6 @@ const {
     GoogleIntegration,
     GoogleSpreadsheetConnection,
     GoogleSheetMapping,
-    GoogleSyncJob,
     GoogleSyncJob
 } = require("../models/GoogleSheets");
 const { encryptToken } = require("../services/googleTokenCrypto");
@@ -12,7 +11,7 @@ const sequelize = require("../config/db");
 
 const ALLOWED_TARGET_FIELDS = new Set([
     "first_name", "last_name", "email", "phone", "country", "state",
-    "city", "address", "gender", "marital_status", "language", "dob"
+    "employee_code", "city", "address", "gender", "marital_status", "language", "dob"
 ]);
 
 const getGoogleConfig = () => {
@@ -231,6 +230,14 @@ exports.saveMappings = async (req, res) => {
             }
             sourceColumns.add(source);
             targetFields.add(target);
+        }
+
+        const employeeCodeMapping = mappings.find((mapping) =>
+            String(mapping.targetField || "").trim() === "employee_code" && mapping.isEnabled !== false
+        );
+        if (!employeeCodeMapping) {
+            await transaction.rollback();
+            return res.status(400).json({ message: "Map a spreadsheet column to Employee ID (employee_code). This is required to match existing staff safely." });
         }
 
         await GoogleSheetMapping.destroy({ where: { connectionId: connection.id }, transaction });
