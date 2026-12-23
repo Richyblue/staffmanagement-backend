@@ -34,7 +34,7 @@ const isAllowedStaffManagementVercelDeployment = (origin) => {
         if (url.protocol !== "https:") return false;
         // Allow immutable deployment/preview URLs belonging to this Vercel project.
         // The project slug and team domain are fixed; arbitrary Vercel sites are not allowed.
-        return /^staff-management-[a-z0-9-]+-richard-jimmys-projects\\.vercel\\.app$/i.test(url.hostname);
+        return /^staff-management-[a-z0-9-]+-richard-jimmys-projects\.vercel\.app$/i.test(url.hostname);
     } catch {
         return false;
     }
