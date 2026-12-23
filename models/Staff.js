@@ -1,7 +1,15 @@
 const DataTypes=require("sequelize");
 const sequelize=require("../config/db");
 
+const buildEmployeeCode = (id) => `EMP-${String(id).padStart(6, "0")}`;
+
 const Staff =sequelize.define("allstaff",{
+    employee_code:{
+        type:DataTypes.STRING(32),
+        allowNull:true,
+        unique:true,
+        comment:"Stable employee reference used for integrations and imports"
+    },
     first_name:{type:DataTypes.STRING, allowNull:true},
     last_name:{type:DataTypes.STRING, allowNull:true},
     email:{type:DataTypes.STRING, allowNull: true},
@@ -40,6 +48,17 @@ const Staff =sequelize.define("allstaff",{
     is_terminated:{type:DataTypes.INTEGER,allowNull:true},
     is_suspended:{type:DataTypes.INTEGER,allowNull:true}
 
+}, {
+    hooks: {
+        afterCreate: async (staff) => {
+            if (!staff.employee_code && staff.id !== undefined && staff.id !== null) {
+                await staff.update(
+                    { employee_code: buildEmployeeCode(staff.id) },
+                    { hooks: false }
+                );
+            }
+        }
+    }
 });
 
-module.exports=Staff
+module.exports=Staff;
