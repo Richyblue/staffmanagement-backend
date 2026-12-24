@@ -45,6 +45,25 @@ async function createStaffTipEntry(req, res, entryType) {
       if (!branch) throw Object.assign(new Error("Branch not found or inactive."), { statusCode: 404 });
       if (!period) throw Object.assign(new Error("No open accounting period covers this date."), { statusCode: 409 });
 
+      if (entryType === "staff_tip") {
+        // Lock the branch as a mutex so simultaneous allocations cannot over-allocate its pool.
+        await AccountingBranch.findByPk(branch.id, { transaction, lock: transaction.LOCK.UPDATE });
+        const poolRows = await AccountingEntry.findAll({
+          where: { branch_id: branch.id, staff_id: null, entry_type: "staff_tip", status: "posted" },
+          attributes: [[fn("SUM", col("amount")), "total"]], raw: true, transaction
+        });
+        const allocatedRows = await AccountingEntry.findAll({
+          where: { branch_id: branch.id, staff_id: { [Op.ne]: null }, entry_type: "staff_tip", status: { [Op.in]: ["draft", "posted"] } },
+          attributes: [[fn("SUM", col("amount")), "total"]], raw: true, transaction
+        });
+        const poolTotal = Number(poolRows[0] && poolRows[0].total || 0);
+        const allocatedTotal = Number(allocatedRows[0] && allocatedRows[0].total || 0);
+        const availablePool = money(poolTotal - allocatedTotal);
+        if (amount > availablePool) {
+          throw Object.assign(new Error(`Allocation exceeds the branch's available unallocated tip pool. Available: ${availablePool.toFixed(2)}.`), { statusCode: 409 });
+        }
+      }
+
       const created = await AccountingEntry.create({
         entry_date: entryDate, period_id: period.id, branch_id: branch.id,
         staff_id: staff.id, entry_type: entryType, amount: money(amount),
