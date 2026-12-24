@@ -227,6 +227,46 @@ exports.voidEntry = async (req, res) => {
   }
 };
 
+
+exports.listAuditLogs = async (req, res) => {
+  try {
+    const where = {};
+    for (const key of ["entity_type", "action"]) {
+      if (req.query[key]) where[key] = String(req.query[key]).trim().slice(0, 60);
+    }
+    for (const key of ["entity_id", "actor_user_id"]) {
+      if (req.query[key] !== undefined && req.query[key] !== "") {
+        if (!/^\\d+$/.test(String(req.query[key]))) {
+          return res.status(400).json({ success: false, message: key + " must be a positive integer." });
+        }
+        where[key] = Number(req.query[key]);
+      }
+    }
+    if (req.query.from || req.query.to) {
+      where.createdAt = {};
+      if (req.query.from) {
+        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(req.query.from)) return res.status(400).json({ success: false, message: "from must be YYYY-MM-DD." });
+        where.createdAt[Op.gte] = new Date(req.query.from + "T00:00:00.000Z");
+      }
+      if (req.query.to) {
+        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(req.query.to)) return res.status(400).json({ success: false, message: "to must be YYYY-MM-DD." });
+        where.createdAt[Op.lt] = new Date(new Date(req.query.to + "T00:00:00.000Z").getTime() + 86400000);
+      }
+    }
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const offset = Math.max(Number(req.query.offset) || 0, 0);
+    const result = await AccountingAuditLog.findAndCountAll({
+      where,
+      attributes: ["id", "entity_type", "entity_id", "action", "actor_user_id", "before_data", "after_data", "note", "createdAt"],
+      order: [["createdAt", "DESC"], ["id", "DESC"]],
+      limit, offset
+    });
+    return res.json({ success: true, total: result.count, limit, offset, data: result.rows });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: "Unable to load accounting audit history.", error: error.message });
+  }
+};
+
 exports.getSummary = async (req, res) => {
   try {
     const where = { status: "posted" };
