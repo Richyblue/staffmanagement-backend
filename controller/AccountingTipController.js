@@ -89,7 +89,7 @@ exports.getUnallocatedTipPool = async (req, res) => {
   try {
     const where = { status: "posted", entry_type: "staff_tip", staff_id: null };
     if (req.query.branch_id) {
-      if (!/^\d+$/.test(String(req.query.branch_id))) return res.status(400).json({ success: false, message: "branch_id must be numeric." });
+      if (!/^\\d+$/.test(String(req.query.branch_id))) return res.status(400).json({ success: false, message: "branch_id must be numeric." });
       where.branch_id = Number(req.query.branch_id);
     }
     if (req.query.from || req.query.to) {
@@ -97,19 +97,32 @@ exports.getUnallocatedTipPool = async (req, res) => {
       if (req.query.from) where.entry_date[Op.gte] = req.query.from;
       if (req.query.to) where.entry_date[Op.lte] = req.query.to;
     }
+
+    // Aggregate entries separately from branch metadata. This avoids fragile
+    // GROUP BY + eager-loaded association behavior across MySQL configurations.
     const rows = await AccountingEntry.findAll({
       where,
       attributes: ["branch_id", [fn("SUM", col("amount")), "amount"], [fn("COUNT", col("id")), "entry_count"]],
-      include: [{ model: AccountingBranch, as: "branch", attributes: ["id", "name"] }],
-      group: ["branch_id", "branch.id", "branch.name"],
-      raw: true, nest: true
+      group: ["branch_id"],
+      raw: true
     });
+    const branchIds = rows.map(row => Number(row.branch_id)).filter(Number.isInteger);
+    const branches = branchIds.length
+      ? await AccountingBranch.findAll({ where: { id: { [Op.in]: branchIds } }, attributes: ["id", "name"], raw: true })
+      : [];
+    const branchMap = new Map(branches.map(branch => [Number(branch.id), branch]));
+    const data = rows.map(row => ({
+      branch: branchMap.get(Number(row.branch_id)) || { id: Number(row.branch_id), name: "Unknown branch" },
+      amount: money(row.amount),
+      entry_count: Number(row.entry_count || 0)
+    }));
     return res.json({
       success: true,
       basis: "Posted branch-level staff_tip entries without a staff_id. These amounts remain unallocated and are not company revenue.",
-      data: rows.map(row => ({ branch: row.branch, amount: money(row.amount), entry_count: Number(row.entry_count) }))
+      data
     });
   } catch (error) {
+    console.error("Accounting unallocated staff tip pool failed:", error);
     return res.status(500).json({ success: false, message: "Unable to load unallocated tip pool." });
   }
 };
