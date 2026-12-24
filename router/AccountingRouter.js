@@ -27,6 +27,7 @@ router.get("/accounting/entries", Accounting.listEntries);
 router.post("/accounting/entries", Accounting.createEntry);
 router.post("/accounting/entries/:id/post", Accounting.postEntry);
 router.post("/accounting/entries/:id/void", Accounting.voidEntry);
+router.get("/accounting/audit-logs", Accounting.listAuditLogs);
 router.get("/accounting/reports/summary", Accounting.getSummary);
 
 module.exports = router;
