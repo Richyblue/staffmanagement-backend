@@ -135,8 +135,97 @@ function parseStaffDeductions(rows, sheetName) {
   return { records, issues };
 }
 
+
+
+const HEADER_ALIASES = {
+  date: ["date","transaction date","work date","service date","business date"],
+  branch: ["branch","branch name","outlet","location","shop"],
+  department: ["department","dept","service department"],
+  staff: ["staff","staff name","employee","employee name","service provider","barber"],
+  work: ["total work","gross work","gross sales","service sales","service work","total sales","sales amount"],
+  commission: ["commission","staff commission","commission amount"],
+  tips: ["tip","tips","staff tips","gratuity"],
+  balance: ["balance","company share","net to company"],
+  collection: ["transaction received","amount received","actual collection","collections","received","payment received"],
+  expense: ["expense","expenses","branch expense","total expense"],
+  amount: ["amount","value","total amount","₦ amount","naira"],
+  type: ["type","entry type","category","transaction type","description","particulars","details"]
+};
+const normHeader = value => clean(value).toLowerCase().replace(/[\r\n_]+/g," ").replace(/[^\p{L}\p{N} ]/gu," ").replace(/\s+/g," ").trim();
+function detectHeader(rows) {
+  let best = null;
+  for (let r=0;r<Math.min(rows.length,30);r++) {
+    const values = (rows[r] || []).map(normHeader);
+    const found = {};
+    for (const [field,aliases] of Object.entries(HEADER_ALIASES)) {
+      const index = values.findIndex(v => aliases.includes(v));
+      if (index >= 0) found[field] = index;
+    }
+    const score = Object.keys(found).length;
+    if (score >= 2 && (!best || score > best.score)) best = { row:r, columns:found, score };
+  }
+  return best;
+}
+function classifyType(value) {
+  const v=normHeader(value);
+  if (/commission/.test(v)) return "staff_commission";
+  if (/tip|gratuity/.test(v)) return "staff_tip";
+  if (/collection|received|payment/.test(v)) return "collection";
+  if (/expense|expenditure/.test(v)) return "branch_expense";
+  if (/deduction/.test(v)) return "staff_deduction";
+  if (/gross|work|sales|service/.test(v)) return "service_work";
+  return null;
+}
+function parseDetectedTable(rows, sheetName) {
+  const header=detectHeader(rows);
+  if (!header) return null;
+  const {columns,row:headerRow}=header;
+  const hasDate=columns.date !== undefined;
+  const hasBranch=columns.branch !== undefined;
+  const typeColumn=columns.type;
+  const amountColumn=columns.amount;
+  const measureColumns=["work","commission","tips","balance","collection","expense"].filter(k=>columns[k]!==undefined);
+  if ((!hasDate && !hasBranch) || (!measureColumns.length && !(typeColumn!==undefined && amountColumn!==undefined))) return null;
+  const records=[],issues=[];
+  let currentBranch="",currentDepartment="";
+  const detectedFields=[];
+  for(const key of Object.keys(columns)) detectedFields.push(key);
+  for(let r=headerRow+1;r<rows.length;r++){
+    const row=rows[r]||[];
+    const branchValue=columns.branch===undefined?"":clean(cell(row,columns.branch));
+    if(branchValue) currentBranch=branchValue.toUpperCase();
+    const deptValue=columns.department===undefined?"":clean(cell(row,columns.department));
+    if(deptValue) currentDepartment=deptValue;
+    const date=columns.date===undefined?null:dateOnly(cell(row,columns.date));
+    const branch=currentBranch;
+    if(!date && !branchValue && !measureColumns.some(k=>numberOrNull(cell(row,columns[k]))!==null) && !(typeColumn!==undefined && amountColumn!==undefined && numberOrNull(cell(row,amountColumn))!==null)) continue;
+    const staff=columns.staff===undefined?"":clean(cell(row,columns.staff));
+    let emitted=0;
+    for(const key of measureColumns){
+      const amount=numberOrNull(cell(row,columns[key]));
+      if(amount===null) continue;
+      const map={work:"service_work",commission:"staff_commission",tips:"staff_tip",balance:"adjustment",collection:"collection",expense:"branch_expense"};
+      records.push({entry_date:date,branch_name:branch||null,department:currentDepartment||null,staff_name:staff||null,entry_type:map[key],amount,description:"Automatically detected "+key+(key==="balance"?" (reconciliation-only)":""),reconciliation_only:key==="balance"||key==="expense",...source(sheetName,r,columnName(columns[key]))});
+      emitted++;
+    }
+    if(!measureColumns.length && typeColumn!==undefined && amountColumn!==undefined){
+      const amount=numberOrNull(cell(row,amountColumn));
+      const type=classifyType(cell(row,typeColumn));
+      if(amount!==null && type){
+        records.push({entry_date:date,branch_name:branch||null,staff_name:staff||null,entry_type:type,amount,description:"Automatically classified from "+clean(cell(row,typeColumn)),reconciliation_only:["adjustment","staff_deduction","branch_expense"].includes(type),...source(sheetName,r,columnName(amountColumn))});
+        emitted++;
+      }
+    }
+    if(emitted && !date) issues.push({severity:"warning",message:"Financial values detected but no valid date was identified; excluded from automatic ledger eligibility.",...source(sheetName,r,"A")});
+    if(emitted && !branch) issues.push({severity:"warning",message:"Financial values detected but no branch was identified.",...source(sheetName,r,"A")});
+  }
+  if(!records.length) return null;
+  const confidence = hasDate && hasBranch && (measureColumns.length>0 || (typeColumn!==undefined && amountColumn!==undefined)) ? "high" : "review";
+  return {records,issues,detection:{worksheet:sheetName,method:"header_aliases",header_row:headerRow+1,confidence,detected_fields:detectedFields,records_detected:records.length}};
+}
+
 function parseWorkbook(sheets) {
-  const result = { records: [], issues: [], ignored_sheets: [] };
+  const result = { records: [], issues: [], ignored_sheets: [], detections: [] };
   for (const sheet of sheets || []) {
     const name = clean(sheet.worksheetName || sheet.name), rows = Array.isArray(sheet.rows) ? sheet.rows : [];
     let parsed = null;
@@ -144,8 +233,16 @@ function parseWorkbook(sheets) {
     else if (name.toUpperCase() === "WEEKLY BRANCH PRO&LOST") parsed = parseWeeklyProfitLoss(rows, name);
     else if (name.toLowerCase().includes("dedution") || name.toLowerCase().includes("deduction")) parsed = parseStaffDeductions(rows, name);
     else if (name.toUpperCase().includes("CUST. INFLOW")) result.ignored_sheets.push({ worksheet: name, reason: "Customer counts only; excluded from monetary ledger." });
-    else result.ignored_sheets.push({ worksheet: name, reason: "No dedicated parser is configured for this worksheet." });
-    if (parsed) { result.records.push(...parsed.records); result.issues.push(...parsed.issues); }
+    else {
+      parsed = parseDetectedTable(rows, name);
+      if (!parsed) result.ignored_sheets.push({ worksheet: name, reason: "No reliable date/branch/financial header combination was detected. Manual review required." });
+    }
+    if (parsed) {
+      result.records.push(...parsed.records);
+      result.issues.push(...parsed.issues);
+      if (parsed.detection) result.detections.push(parsed.detection);
+      else result.detections.push({ worksheet:name, method:"dedicated_layout", confidence:"known_layout", records_detected:parsed.records.length });
+    }
   }
   return result;
 }
