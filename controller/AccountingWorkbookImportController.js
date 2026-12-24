@@ -146,7 +146,8 @@ exports.previewWorkbook = async (req, res) => {
       rows: rows.slice(0, 1000),
       issues: parsed.issues,
       ignored_sheets: parsed.ignored_sheets,
-      notice: "Preview and reconciliation only. No accounting entries were created or posted. Weekly periods, staff allocation, expense detail and collection variances require review before any ledger import."
+      detections: parsed.detections || [],
+      notice: "Automatic detection and reconciliation only. No accounting entries were created or posted. Low-confidence classifications, weekly periods, staff allocation, expense detail and collection variances require review before any ledger import."
     });
   } catch (error) {
     console.error("Accounting workbook preview failed:", error);
