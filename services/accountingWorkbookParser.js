@@ -33,8 +33,8 @@ function parseDailyWorkForce(rows, sheetName) {
   for (let i = 0; i < rows.length; i++) {
     const date = dateOnly(cell(rows[i], 0));
     if (!date) continue;
-    const deptRow = rows[i + 1] || [], branchRow = rows[i + 2] || [];
-    const workRow = rows[i + 3] || [], commissionRow = rows[i + 4] || [], balanceRow = rows[i + 5] || [];
+    const deptRow = rows[i] || [], branchRow = rows[i + 1] || [];
+    const workRow = rows[i + 2] || [], commissionRow = rows[i + 3] || [], balanceRow = rows[i + 4] || [];
     let currentDept = "";
     const colMap = [];
     for (let c = 0; c < branchRow.length; c++) {
@@ -49,12 +49,12 @@ function parseDailyWorkForce(rows, sheetName) {
       const commission = numberOrNull(cell(commissionRow, item.c));
       const balance = numberOrNull(cell(balanceRow, item.c));
       if (work === null && commission === null && balance === null) continue;
-      if (work !== null) records.push({ entry_date: date, branch_name: item.branch, department: item.dept, entry_type: "service_work", amount: work, description: item.dept + " gross work", ...source(sheetName, i + 3, columnName(item.c)) });
-      if (commission !== null) records.push({ entry_date: date, branch_name: item.branch, department: item.dept, entry_type: "staff_commission", amount: commission, description: item.dept + " staff commission", ...source(sheetName, i + 4, columnName(item.c)) });
-      if (balance !== null) records.push({ entry_date: date, branch_name: item.branch, department: item.dept, entry_type: "adjustment", amount: balance, description: item.dept + " company share (BALANCE); reconciliation-only", reconciliation_only: true, ...source(sheetName, i + 5, columnName(item.c)) });
+      if (work !== null) records.push({ entry_date: date, branch_name: item.branch, department: item.dept, entry_type: "service_work", amount: work, description: item.dept + " gross work", ...source(sheetName, i + 2, columnName(item.c)) });
+      if (commission !== null) records.push({ entry_date: date, branch_name: item.branch, department: item.dept, entry_type: "staff_commission", amount: commission, description: item.dept + " staff commission", ...source(sheetName, i + 3, columnName(item.c)) });
+      if (balance !== null) records.push({ entry_date: date, branch_name: item.branch, department: item.dept, entry_type: "adjustment", amount: balance, description: item.dept + " company share (BALANCE); reconciliation-only", reconciliation_only: true, ...source(sheetName, i + 4, columnName(item.c)) });
       if (work !== null && commission !== null && balance !== null && Math.abs((work - commission) - balance) > 0.01) issues.push({ severity: "warning", message: "Daily BALANCE does not equal TOTAL WORK minus COMMISSION.", entry_date: date, branch_name: item.branch, ...source(sheetName, i + 5, columnName(item.c)) });
     }
-    i += 5;
+    i += 4;
   }
   return { records, issues };
 }
