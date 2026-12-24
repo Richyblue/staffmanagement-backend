@@ -98,7 +98,7 @@ exports.startOAuth = async (req, res) => {
             client_id: config.GOOGLE_CLIENT_ID,
             redirect_uri: config.GOOGLE_REDIRECT_URI,
             response_type: "code",
-            scope: "openid email https://www.googleapis.com/auth/spreadsheets.readonly",
+            scope: "openid email https://www.googleapis.com/auth/spreadsheets",
             access_type: "offline",
             prompt: "consent",
             include_granted_scopes: "true",
