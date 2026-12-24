@@ -337,6 +337,38 @@ exports.importSpreadsheetAsIs = async (req, res) => {
     }
 };
 
+exports.getAllSpreadsheetImports = async (req, res) => {
+    try {
+        const integration = await GoogleIntegration.findOne({
+            where: { userId: req.user.id, status: "connected" },
+            attributes: ["id"]
+        });
+        if (!integration) return res.json({ imports: [] });
+        const connections = await GoogleSpreadsheetConnection.findAll({
+            where: { integrationId: integration.id },
+            attributes: ["id", "spreadsheetId", "spreadsheetName", "worksheetName", "status"]
+        });
+        if (!connections.length) return res.json({ imports: [] });
+        const connectionIds = connections.map((item) => item.id);
+        const imports = await GoogleSheetImport.findAll({
+            where: { connectionId: connectionIds },
+            order: [["importedAt", "DESC"]],
+            attributes: ["id", "connectionId", "worksheetName", "spreadsheetName", "headers", "rows", "rowCount", "columnCount", "importedAt"]
+        });
+        const connectionMap = new Map(connections.map((item) => [String(item.id), item]));
+        return res.json({
+            imports: imports.map((item) => ({
+                ...item.toJSON(),
+                spreadsheetId: connectionMap.get(String(item.connectionId))?.spreadsheetId || null,
+                connectionStatus: connectionMap.get(String(item.connectionId))?.status || "paused"
+            }))
+        });
+    } catch (error) {
+        console.error("Loading all imported Google Sheets failed:", error.message);
+        return res.status(500).json({ message: "Unable to load imported spreadsheets." });
+    }
+};
+
 exports.getSpreadsheetImport = async (req, res) => {
     try {
         const connection = await findOwnedConnection(req.params.connectionId, req.user.id);
