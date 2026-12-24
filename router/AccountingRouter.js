@@ -3,12 +3,15 @@ const router = express.Router();
 const Accounting = require("../controller/AccountingController");
 const AccountingImport = require("../controller/AccountingImportController");
 const AccountingWorkbookImport = require("../controller/AccountingWorkbookImportController");
+const AccountingStaff = require("../controller/AccountingStaffController");
 const authMiddleware = require("../middleware/authMiddleware");
 const requireAdmin = require("../middleware/requireAdmin");
 
 // Accounting operations are administrator-only in this initial release.
 router.use("/accounting", authMiddleware, requireAdmin);
 router.get("/accounting/branches", Accounting.listBranches);
+router.get("/accounting/staff", AccountingStaff.listAccountingStaff);
+router.get("/accounting/staff-tips/balances", AccountingStaff.getStaffTipBalances);
 router.post("/accounting/import/preview", AccountingImport.preview);
 router.post("/accounting/workbook/preview", AccountingWorkbookImport.previewWorkbook);
 router.post("/accounting/workbook/commit-drafts", AccountingWorkbookImport.commitWorkbookDrafts);
