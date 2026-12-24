@@ -1,5 +1,6 @@
 const { Op, fn, col, literal } = require("sequelize");
 const sequelize = require("../config/db");
+const Staff = require("../models/Staff");
 const {
   AccountingBranch, AccountingPeriod, AccountingEntry, AccountingAuditLog
 } = require("../models/Accounting");
@@ -170,6 +171,30 @@ exports.postEntry = async (req, res) => {
       if (current.status !== "draft") throw Object.assign(new Error("Only draft entries can be posted."), { statusCode: 409 });
       const period = await AccountingPeriod.findByPk(current.period_id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!period || period.status !== "open") throw Object.assign(new Error("Entries can only be posted in an open accounting period."), { statusCode: 409 });
+      if (current.entry_type === "staff_tip_payout") {
+        if (!current.staff_id) throw Object.assign(new Error("A staff tip payout must be linked to a staff member."), { statusCode: 409 });
+        // Lock the staff row as a per-staff mutex so concurrent payout approvals serialize.
+        const staff = await Staff.findByPk(current.staff_id, { transaction, lock: transaction.LOCK.UPDATE });
+        if (!staff) throw Object.assign(new Error("The staff member linked to this payout no longer exists."), { statusCode: 409 });
+        const balances = await AccountingEntry.findAll({
+          where: {
+            staff_id: current.staff_id,
+            branch_id: current.branch_id,
+            status: "posted",
+            entry_type: { [Op.in]: ["staff_tip", "staff_tip_payout"] }
+          },
+          attributes: ["entry_type", [fn("SUM", col("amount")), "total"]],
+          group: ["entry_type"],
+          raw: true,
+          transaction
+        });
+        const totalsByType = {};
+        balances.forEach(row => { totalsByType[row.entry_type] = Number(row.total || 0); });
+        const available = money((totalsByType.staff_tip || 0) - (totalsByType.staff_tip_payout || 0));
+        if (Number(current.amount) > available) {
+          throw Object.assign(new Error(`Payout exceeds available tip balance. Available: ${available.toFixed(2)}.`), { statusCode: 409 });
+        }
+      }
       const before = current.toJSON();
       await current.update({ status: "posted", approved_by: actorId(req), approved_at: new Date() }, { transaction });
       await audit(transaction, req, "accounting_entry", current.id, "posted", before, current.toJSON());
