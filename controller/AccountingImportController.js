@@ -38,7 +38,7 @@ async function buildPreview(req) {
   if (!source) throw Object.assign(new Error("Saved spreadsheet import was not found."), { statusCode: 404 });
   const connection = await GoogleSpreadsheetConnection.findByPk(source.connectionId);
   const integration = connection ? await GoogleIntegration.findOne({
-    where: { id: connection.integrationId, userId: req.user.id, status: "connected" }
+    where: { id: connection.integrationId, userId: req.user.id }
   }) : null;
   if (!integration) throw Object.assign(new Error("You do not have access to this saved worksheet."), { statusCode: 403 });
   const headers = Array.isArray(source.headers) ? source.headers : [];
