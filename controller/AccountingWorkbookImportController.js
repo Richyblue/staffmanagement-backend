@@ -213,6 +213,7 @@ exports.getAutomaticWorkbookAnalysis = async (req, res) => {
       has_data:imports.length>0,
       workbooks,
       worksheet_count:imports.length,
+      worksheet_names:[...new Set(imports.map(item => item.worksheetName).filter(Boolean))].sort((a,b)=>a.localeCompare(b)),
       parsed_count:allRecords.length,
       detections,
       reconciliation,
