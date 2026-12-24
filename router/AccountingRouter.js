@@ -4,6 +4,7 @@ const Accounting = require("../controller/AccountingController");
 const AccountingImport = require("../controller/AccountingImportController");
 const AccountingWorkbookImport = require("../controller/AccountingWorkbookImportController");
 const AccountingStaff = require("../controller/AccountingStaffController");
+const AccountingTip = require("../controller/AccountingTipController");
 const authMiddleware = require("../middleware/authMiddleware");
 const requireAdmin = require("../middleware/requireAdmin");
 
@@ -12,6 +13,9 @@ router.use("/accounting", authMiddleware, requireAdmin);
 router.get("/accounting/branches", Accounting.listBranches);
 router.get("/accounting/staff", AccountingStaff.listAccountingStaff);
 router.get("/accounting/staff-tips/balances", AccountingStaff.getStaffTipBalances);
+router.get("/accounting/staff-tips/unallocated", AccountingTip.getUnallocatedTipPool);
+router.post("/accounting/staff-tips/allocations", AccountingTip.createTipAllocation);
+router.post("/accounting/staff-tips/payout-requests", AccountingTip.requestTipPayout);
 router.post("/accounting/import/preview", AccountingImport.preview);
 router.post("/accounting/workbook/preview", AccountingWorkbookImport.previewWorkbook);
 router.post("/accounting/workbook/commit-drafts", AccountingWorkbookImport.commitWorkbookDrafts);
