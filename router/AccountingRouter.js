@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const Accounting = require("../controller/AccountingController");
 const AccountingImport = require("../controller/AccountingImportController");
+const AccountingWorkbookImport = require("../controller/AccountingWorkbookImportController");
 const authMiddleware = require("../middleware/authMiddleware");
 const requireAdmin = require("../middleware/requireAdmin");
 
@@ -9,6 +10,7 @@ const requireAdmin = require("../middleware/requireAdmin");
 router.use("/accounting", authMiddleware, requireAdmin);
 router.get("/accounting/branches", Accounting.listBranches);
 router.post("/accounting/import/preview", AccountingImport.preview);
+router.post("/accounting/workbook/preview", AccountingWorkbookImport.previewWorkbook);
 router.post("/accounting/import/commit", AccountingImport.commit);
 router.get("/accounting/periods", Accounting.listPeriods);
 router.post("/accounting/periods", Accounting.createPeriod);
