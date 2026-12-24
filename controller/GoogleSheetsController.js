@@ -303,14 +303,6 @@ exports.saveMappings = async (req, res) => {
             targetFields.add(target);
         }
 
-        const employeeCodeMapping = mappings.find((mapping) =>
-            String(mapping.targetField || "").trim() === "employee_code" && mapping.isEnabled !== false
-        );
-        if (!employeeCodeMapping) {
-            await transaction.rollback();
-            return res.status(400).json({ message: "Map a spreadsheet column to Employee ID (employee_code). This is required to match existing staff safely." });
-        }
-
         await GoogleSheetMapping.destroy({ where: { connectionId: connection.id }, transaction });
         const rows = mappings.map((mapping) => ({
             connectionId: connection.id,
