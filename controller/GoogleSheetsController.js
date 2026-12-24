@@ -340,7 +340,7 @@ exports.importSpreadsheetAsIs = async (req, res) => {
 exports.getAllSpreadsheetImports = async (req, res) => {
     try {
         const integration = await GoogleIntegration.findOne({
-            where: { userId: req.user.id, status: "connected" },
+            where: { userId: req.user.id },
             attributes: ["id"]
         });
         if (!integration) return res.json({ imports: [] });
