@@ -46,6 +46,19 @@ const GoogleSyncJob = sequelize.define("google_sync_job", {
     completedAt: { type: DataTypes.DATE, allowNull: true }
 });
 
+const GoogleSheetImport = sequelize.define("google_sheet_import", {
+    connectionId: { type: DataTypes.INTEGER, allowNull: false },
+    worksheetName: { type: DataTypes.STRING(100), allowNull: false },
+    spreadsheetName: { type: DataTypes.STRING(255), allowNull: true },
+    headers: { type: DataTypes.JSON, allowNull: false, defaultValue: [] },
+    rows: { type: DataTypes.JSON, allowNull: false, defaultValue: [] },
+    rowCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    columnCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    importedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW }
+}, {
+    indexes: [{ unique: true, fields: ["connectionId", "worksheetName"] }]
+});
+
 const GoogleSyncLog = sequelize.define("google_sync_log", {
     jobId: { type: DataTypes.INTEGER, allowNull: false },
     rowNumber: { type: DataTypes.INTEGER, allowNull: true },
@@ -59,5 +72,6 @@ module.exports = {
     GoogleSpreadsheetConnection,
     GoogleSheetMapping,
     GoogleSyncJob,
-    GoogleSyncLog
+    GoogleSyncLog,
+    GoogleSheetImport
 };
