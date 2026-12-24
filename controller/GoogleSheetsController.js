@@ -290,7 +290,7 @@ exports.importSpreadsheetAsIs = async (req, res) => {
 
         const authHeaders = { Authorization: "Bearer " + tokenData.access_token };
         const metadataUrl = new URL("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(connection.spreadsheetId));
-        metadataUrl.searchParams.set("fields", "properties.title,sheets.properties(sheetId,title,index,gridProperties(rowCount,columnCount))");
+        metadataUrl.searchParams.set("fields", "properties.title,sheets(properties(sheetId,title,index,gridProperties(rowCount,columnCount)))");
         const metadataResponse = await fetch(metadataUrl, { headers: authHeaders, signal: AbortSignal.timeout(30000) });
         const metadata = await metadataResponse.json().catch(() => ({}));
         if (!metadataResponse.ok) {
