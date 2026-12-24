@@ -143,6 +143,18 @@ exports.oauthCallback = async (req, res) => {
             return res.redirect(frontendRedirect("connection_failed", callbackFrontendOrigin));
         }
 
+        const tokenInfoResponse = await fetch("https://oauth2.googleapis.com/tokeninfo?access_token=" + encodeURIComponent(tokenData.access_token));
+        const tokenInfo = tokenInfoResponse.ok ? await tokenInfoResponse.json() : {};
+        const grantedScopes = String(tokenInfo.scope || tokenData.scope || "").split(/\\s+/).filter(Boolean);
+        const requiredSheetsScope = "https://www.googleapis.com/auth/spreadsheets";
+        if (!grantedScopes.includes(requiredSheetsScope)) {
+            console.error("Google OAuth completed without the required Sheets scope.", {
+                grantedScopes,
+                tokenInfoError: tokenInfo.error || null
+            });
+            return res.redirect(frontendRedirect("insufficient_scope", callbackFrontendOrigin));
+        }
+
         const profileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
             headers: { Authorization: `Bearer ${tokenData.access_token}` }
         });
@@ -161,7 +173,7 @@ exports.oauthCallback = async (req, res) => {
             userId: decoded.userId,
             googleEmail: profile.email || existing?.googleEmail || null,
             refreshTokenEncrypted: refreshToken,
-            scopes: tokenData.scope || existing?.scopes || null,
+            scopes: grantedScopes.join(" "),
             status: "connected",
             connectedAt: new Date()
         });
@@ -449,7 +461,23 @@ exports.inspectSpreadsheet = async (req, res) => {
             signal: AbortSignal.timeout(20000)
         });
         const metadata = await metadataResponse.json().catch(() => ({}));
-        if (!metadataResponse.ok) return res.status(502).json({ message: metadata.error?.message || "Unable to read spreadsheet details. Check that the connected Google account has access." });
+        if (!metadataResponse.ok) {
+            const googleError = metadata.error || {};
+            const reason = googleError.errors?.[0]?.reason || googleError.status || "UNKNOWN";
+            console.error("Google Sheets metadata request failed:", {
+                httpStatus: metadataResponse.status,
+                reason,
+                message: googleError.message || "No Google error message",
+                grantedScopes: integration.scopes || null
+            });
+            return res.status(502).json({
+                message: googleError.message || "Google rejected spreadsheet access.",
+                googleStatus: metadataResponse.status,
+                googleReason: reason,
+                grantedScopes: integration.scopes || null,
+                requiredScope: "https://www.googleapis.com/auth/spreadsheets"
+            });
+        }
 
         const worksheets = [];
         for (const item of (metadata.sheets || []).slice(0, 20)) {
