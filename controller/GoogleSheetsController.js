@@ -5,7 +5,8 @@ const {
     GoogleSpreadsheetConnection,
     GoogleSheetMapping,
     GoogleSyncJob,
-    GoogleSyncLog
+    GoogleSyncLog,
+    GoogleSheetImport
 } = require("../models/GoogleSheets");
 const { encryptToken, decryptToken } = require("../services/googleTokenCrypto");
 const sequelize = require("../config/db");
@@ -258,6 +259,97 @@ exports.registerSpreadsheet = async (req, res) => {
     } catch (error) {
         console.error("Spreadsheet registration failed:", error.message);
         return res.status(500).json({ message: "Unable to register spreadsheet." });
+    }
+};
+
+exports.importSpreadsheetAsIs = async (req, res) => {
+    try {
+        const connection = await findOwnedConnection(req.params.connectionId, req.user.id);
+        if (!connection) return res.status(404).json({ message: "Spreadsheet connection not found." });
+        const integration = await GoogleIntegration.findOne({
+            where: { id: connection.integrationId, userId: req.user.id, status: "connected" }
+        });
+        if (!integration) return res.status(409).json({ message: "Reconnect the Google account before importing this spreadsheet." });
+
+        const refreshToken = decryptToken(integration.refreshTokenEncrypted);
+        const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+                client_id: process.env.GOOGLE_CLIENT_ID,
+                client_secret: process.env.GOOGLE_CLIENT_SECRET,
+                refresh_token: refreshToken,
+                grant_type: "refresh_token"
+            }),
+            signal: AbortSignal.timeout(20000)
+        });
+        const tokenData = await tokenResponse.json().catch(() => ({}));
+        if (!tokenResponse.ok || !tokenData.access_token) {
+            return res.status(502).json({ message: tokenData.error_description || "Unable to refresh Google access." });
+        }
+
+        const range = "'" + String(req.body.worksheetName || connection.worksheetName).replace(/'/g, "''") + "'";
+        const valuesUrl = new URL("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(connection.spreadsheetId) + "/values/" + encodeURIComponent(range));
+        valuesUrl.searchParams.set("majorDimension", "ROWS");
+        valuesUrl.searchParams.set("valueRenderOption", "FORMATTED_VALUE");
+        const valuesResponse = await fetch(valuesUrl, {
+            headers: { Authorization: "Bearer " + tokenData.access_token },
+            signal: AbortSignal.timeout(30000)
+        });
+        const valuesData = await valuesResponse.json().catch(() => ({}));
+        if (!valuesResponse.ok) {
+            return res.status(502).json({ message: valuesData.error?.message || "Google Sheets could not return worksheet values." });
+        }
+
+        const values = Array.isArray(valuesData.values) ? valuesData.values : [];
+        const maxColumns = values.reduce((max, row) => Math.max(max, Array.isArray(row) ? row.length : 0), 0);
+        const headerIndex = Math.max(0, Math.min(Number(connection.headerRow || 1) - 1, Math.max(values.length - 1, 0)));
+        const headers = values[headerIndex] || [];
+        const [snapshot] = await GoogleSheetImport.findOrCreate({
+            where: { connectionId: connection.id, worksheetName: range.slice(1, -1).replace(/''/g, "'") },
+            defaults: {
+                connectionId: connection.id,
+                worksheetName: range.slice(1, -1).replace(/''/g, "'"),
+                spreadsheetName: connection.spreadsheetName,
+                headers,
+                rows: values,
+                rowCount: values.length,
+                columnCount: maxColumns,
+                importedAt: new Date()
+            }
+        });
+        await snapshot.update({
+            spreadsheetName: connection.spreadsheetName,
+            headers,
+            rows: values,
+            rowCount: values.length,
+            columnCount: maxColumns,
+            importedAt: new Date()
+        });
+        await connection.update({ worksheetName: range.slice(1, -1).replace(/''/g, "'"), status: "active" });
+        return res.json({
+            message: "Spreadsheet imported exactly as returned by Google Sheets. Original column order and cell values were preserved.",
+            import: snapshot
+        });
+    } catch (error) {
+        console.error("Google Sheets raw import failed:", error.message);
+        return res.status(500).json({ message: error.message || "Unable to import spreadsheet data." });
+    }
+};
+
+exports.getSpreadsheetImport = async (req, res) => {
+    try {
+        const connection = await findOwnedConnection(req.params.connectionId, req.user.id);
+        if (!connection) return res.status(404).json({ message: "Spreadsheet connection not found." });
+        const worksheetName = String(req.query.worksheetName || connection.worksheetName);
+        const imported = await GoogleSheetImport.findOne({
+            where: { connectionId: connection.id, worksheetName },
+            attributes: ["id", "connectionId", "worksheetName", "spreadsheetName", "headers", "rows", "rowCount", "columnCount", "importedAt"]
+        });
+        if (!imported) return res.status(404).json({ message: "This worksheet has not been imported yet." });
+        return res.json({ import: imported });
+    } catch (error) {
+        return res.status(500).json({ message: "Unable to load imported spreadsheet data." });
     }
 };
 
