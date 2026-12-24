@@ -54,29 +54,33 @@ exports.login = async (req, res) => {
 
 exports.register = async (req, res) => {
     try {
-        const { username,password, fullname, role } = req.body;
+        const fullname = String(req.body.fullname || "").trim();
+        const username = String(req.body.username || "").trim();
+        const password = String(req.body.password || "");
+        const role = String(req.body.role || "editor").trim();
 
-        // Validate required fields
-        if (!fullname || !username || !password || !role) {
-            return res.status(400).json({ message: 'All fields are required.' });
+        if (!fullname || !username || !password) {
+            return res.status(400).json({ message: "Full name, username and password are required." });
+        }
+        if (fullname.length > 120) {
+            return res.status(400).json({ message: "Full name must be 120 characters or fewer." });
+        }
+        if (!/^[a-zA-Z0-9._-]{3,40}$/.test(username)) {
+            return res.status(400).json({ message: "Username must be 3–40 characters and may contain letters, numbers, dots, underscores or hyphens." });
+        }
+        if (password.length < 10 || password.length > 128) {
+            return res.status(400).json({ message: "Password must be between 10 and 128 characters." });
+        }
+        if (!["Admin", "editor"].includes(role)) {
+            return res.status(400).json({ message: "Invalid role specified." });
         }
 
-        // Check for valid role
-        if (!['Admin', 'editor'].includes(role)) {
-            return res.status(400).json({ message: 'Invalid role specified.' });
-        }
-
-        // Check if the user already exists
         const existingUser = await User.findOne({ where: { username } });
         if (existingUser) {
-            return res.status(400).json({ message: 'Email already registered.' });
+            return res.status(409).json({ message: "That username is already in use. Choose another username." });
         }
 
-        // Hash the password
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(password, salt);
-
-        // Create the user
+        const hashedPassword = await bcrypt.hash(password, 12);
         const newUser = await User.create({
             username,
             password: hashedPassword,
@@ -84,27 +88,20 @@ exports.register = async (req, res) => {
             role,
         });
 
-        // Generate a token for the new user
-        const token = jwt.sign(
-            { id: newUser.id, role: newUser.role },
-            process.env.JWT_SECRET,
-            { expiresIn: '1d' } // Optional: token expiration
-        );
-
-        // Respond with success and the token
-        res.status(201).json({
-            message: 'User registered successfully.',
+        return res.status(201).json({
+            message: "User account created successfully.",
             user: {
                 id: newUser.id,
                 fullname: newUser.fullname,
                 username: newUser.username,
                 role: newUser.role,
             },
-            token,
         });
     } catch (error) {
-        console.error('Registration error:', error);
-        res.status(500).json({ message: 'Registration failed.', error: error.message });
+        if (error.name === "SequelizeUniqueConstraintError") {
+            return res.status(409).json({ message: "That username is already in use. Choose another username." });
+        }
+        console.error("Registration error:", error);
+        return res.status(500).json({ message: "Registration failed. Please try again." });
     }
 };
-
