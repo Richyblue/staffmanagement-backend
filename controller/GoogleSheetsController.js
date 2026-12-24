@@ -371,3 +371,126 @@ exports.getSyncJobLogs = async (req, res) => {
         return res.status(500).json({ message: "Unable to load sync row details." });
     }
 };
+
+
+const AUTO_FIELD_ALIASES = {
+    employee_code: ["employee id", "employee code", "staff id", "staff code", "employee no", "staff no", "id"],
+    first_name: ["first name", "firstname", "given name"],
+    last_name: ["last name", "lastname", "surname", "family name"],
+    email: ["email", "email address", "e-mail"],
+    phone: ["phone", "phone number", "mobile", "mobile number", "telephone"],
+    country: ["country"],
+    state: ["state", "state of residence"],
+    city: ["city", "town"],
+    address: ["address", "residential address", "home address"],
+    gender: ["gender", "sex"],
+    marital_status: ["marital status", "marital"],
+    language: ["language", "preferred language"],
+    dob: ["dob", "date of birth", "birth date"]
+};
+
+const normalizeSheetHeader = (value) => String(value == null ? "" : value)
+    .trim().toLowerCase().replace(/[\\s_./-]+/g, " ");
+
+const detectHeaderRow = (rows) => {
+    let best = { rowIndex: -1, headers: [], score: -1, mappings: [] };
+    rows.slice(0, 20).forEach((row, rowIndex) => {
+        const headers = (Array.isArray(row) ? row : []).map((cell) => String(cell == null ? "" : cell).trim());
+        const nonEmpty = headers.filter(Boolean);
+        if (nonEmpty.length < 2) return;
+        const normalized = nonEmpty.map(normalizeSheetHeader);
+        if (new Set(normalized).size !== normalized.length) return;
+        const mappings = [];
+        headers.forEach((header) => {
+            const key = normalizeSheetHeader(header);
+            const match = Object.entries(AUTO_FIELD_ALIASES).find(([, aliases]) => aliases.includes(key));
+            if (header && match && ALLOWED_TARGET_FIELDS.has(match[0]) && !mappings.some((item) => item.targetField === match[0])) {
+                mappings.push({ sourceColumn: header, targetField: match[0], isEnabled: true, isRequired: match[0] === "employee_code" });
+            }
+        });
+        const hasEmployeeId = mappings.some((item) => item.targetField === "employee_code");
+        const score = mappings.length * 10 + nonEmpty.length + (hasEmployeeId ? 100 : 0);
+        if (score > best.score) best = { rowIndex, headers, score, mappings };
+    });
+    return best.rowIndex < 0 ? null : best;
+};
+
+exports.inspectSpreadsheet = async (req, res) => {
+    try {
+        const connection = await findOwnedConnection(req.params.connectionId, req.user.id);
+        if (!connection) return res.status(404).json({ message: "Spreadsheet connection not found." });
+        const integration = await GoogleIntegration.findOne({
+            where: { id: connection.integrationId, userId: req.user.id, status: "connected" }
+        });
+        if (!integration) return res.status(409).json({ message: "Reconnect the Google account before inspecting this spreadsheet." });
+
+        const refreshToken = decryptToken(integration.refreshTokenEncrypted);
+        const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+                client_id: process.env.GOOGLE_CLIENT_ID,
+                client_secret: process.env.GOOGLE_CLIENT_SECRET,
+                refresh_token: refreshToken,
+                grant_type: "refresh_token"
+            }),
+            signal: AbortSignal.timeout(20000)
+        });
+        const tokenData = await tokenResponse.json().catch(() => ({}));
+        if (!tokenResponse.ok || !tokenData.access_token) {
+            if (tokenData.error === "invalid_grant") await integration.update({ status: "error" });
+            return res.status(502).json({ message: tokenData.error_description || "Unable to refresh Google access. Reconnect the Google account." });
+        }
+
+        const metadataUrl = new URL("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(connection.spreadsheetId));
+        metadataUrl.searchParams.set("fields", "properties(title),sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))");
+        const metadataResponse = await fetch(metadataUrl, {
+            headers: { Authorization: "Bearer " + tokenData.access_token },
+            signal: AbortSignal.timeout(20000)
+        });
+        const metadata = await metadataResponse.json().catch(() => ({}));
+        if (!metadataResponse.ok) return res.status(502).json({ message: metadata.error?.message || "Unable to read spreadsheet details. Check that the connected Google account has access." });
+
+        const worksheets = [];
+        for (const item of (metadata.sheets || []).slice(0, 20)) {
+            const title = item.properties?.title;
+            if (!title) continue;
+            const range = "'" + title.replace(/'/g, "''") + "'!A1:ZZ20";
+            const valuesUrl = new URL("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(connection.spreadsheetId) + "/values/" + encodeURIComponent(range));
+            valuesUrl.searchParams.set("majorDimension", "ROWS");
+            valuesUrl.searchParams.set("valueRenderOption", "FORMATTED_VALUE");
+            const valuesResponse = await fetch(valuesUrl, {
+                headers: { Authorization: "Bearer " + tokenData.access_token },
+                signal: AbortSignal.timeout(20000)
+            });
+            const valuesData = await valuesResponse.json().catch(() => ({}));
+            if (!valuesResponse.ok) {
+                worksheets.push({ title, error: valuesData.error?.message || "Unable to read this worksheet." });
+                continue;
+            }
+            const rows = Array.isArray(valuesData.values) ? valuesData.values : [];
+            const detected = detectHeaderRow(rows);
+            const headerIndex = detected?.rowIndex ?? -1;
+            worksheets.push({
+                title,
+                sheetId: item.properties.sheetId,
+                rowCount: item.properties.gridProperties?.rowCount || null,
+                columnCount: item.properties.gridProperties?.columnCount || null,
+                detected: Boolean(detected),
+                headerRow: detected ? headerIndex + 1 : null,
+                headers: detected?.headers || [],
+                mappings: detected?.mappings || [],
+                employeeIdFound: Boolean(detected?.mappings.some((mapping) => mapping.targetField === "employee_code")),
+                sampleRows: detected ? rows.slice(headerIndex + 1, headerIndex + 4) : rows.slice(0, 3)
+            });
+        }
+        return res.json({
+            spreadsheetName: metadata.properties?.title || connection.spreadsheetName,
+            worksheets,
+            message: "Spreadsheet inspected. Review the detected worksheet and columns before saving."
+        });
+    } catch (error) {
+        console.error("Google spreadsheet inspection failed:", error.message);
+        return res.status(500).json({ message: error.message || "Unable to inspect this spreadsheet." });
+    }
+};
