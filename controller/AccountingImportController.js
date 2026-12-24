@@ -36,6 +36,11 @@ async function buildPreview(req) {
   }
   const source = await GoogleSheetImport.findByPk(importId);
   if (!source) throw Object.assign(new Error("Saved spreadsheet import was not found."), { statusCode: 404 });
+  const connection = await GoogleSpreadsheetConnection.findByPk(source.connectionId);
+  const integration = connection ? await GoogleIntegration.findOne({
+    where: { id: connection.integrationId, userId: req.user.id, status: "connected" }
+  }) : null;
+  if (!integration) throw Object.assign(new Error("You do not have access to this saved worksheet."), { statusCode: 403 });
   const headers = Array.isArray(source.headers) ? source.headers : [];
   const rows = Array.isArray(source.rows) ? source.rows : [];
   const getIndex = key => Number(mapping[key]);
@@ -48,7 +53,9 @@ async function buildPreview(req) {
   const branchMap = new Map(branches.map(b => [branchKey(b.name), b]));
   const preview = [];
   let skippedBlank = 0;
+  const headerRowIndex = Math.max(0, Number(connection.headerRow || 1) - 1);
   rows.forEach((row, index) => {
+    if (index === headerRowIndex) return;
     if (!Array.isArray(row) || row.every(v => clean(v) === "")) { skippedBlank++; return; }
     const date = parseDate(row[indexes[0]]);
     const branchName = clean(row[indexes[1]]);
