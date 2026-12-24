@@ -1,0 +1,19 @@
+const express = require("express");
+const router = express.Router();
+const Accounting = require("../controller/AccountingController");
+const authMiddleware = require("../middleware/authMiddleware");
+const requireAdmin = require("../middleware/requireAdmin");
+
+// Accounting operations are administrator-only in this initial release.
+router.use("/accounting", authMiddleware, requireAdmin);
+router.get("/accounting/branches", Accounting.listBranches);
+router.get("/accounting/periods", Accounting.listPeriods);
+router.post("/accounting/periods", Accounting.createPeriod);
+router.post("/accounting/periods/:id/close", Accounting.closePeriod);
+router.get("/accounting/entries", Accounting.listEntries);
+router.post("/accounting/entries", Accounting.createEntry);
+router.post("/accounting/entries/:id/post", Accounting.postEntry);
+router.post("/accounting/entries/:id/void", Accounting.voidEntry);
+router.get("/accounting/reports/summary", Accounting.getSummary);
+
+module.exports = router;
