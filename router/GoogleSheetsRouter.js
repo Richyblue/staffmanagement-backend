@@ -13,6 +13,8 @@ router.get("/google-sheets/oauth/start", GoogleSheets.startOAuth);
 router.delete("/google-sheets/connection", GoogleSheets.disconnect);
 router.post("/google-sheets/spreadsheets", GoogleSheets.registerSpreadsheet);
 router.get("/google-sheets/spreadsheets/:connectionId/inspect", GoogleSheets.inspectSpreadsheet);
+router.post("/google-sheets/spreadsheets/:connectionId/import-as-is", GoogleSheets.importSpreadsheetAsIs);
+router.get("/google-sheets/spreadsheets/:connectionId/imported-data", GoogleSheets.getSpreadsheetImport);
 router.get("/google-sheets/spreadsheets/:connectionId/mappings", GoogleSheets.getMappings);
 router.put("/google-sheets/spreadsheets/:connectionId/mappings", GoogleSheets.saveMappings);
 router.post("/google-sheets/spreadsheets/:connectionId/sync", GoogleSheets.requestSync);
