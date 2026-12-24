@@ -288,52 +288,82 @@ exports.importSpreadsheetAsIs = async (req, res) => {
             return res.status(502).json({ message: tokenData.error_description || "Unable to refresh Google access." });
         }
 
-        const range = "'" + String(req.body.worksheetName || connection.worksheetName).replace(/'/g, "''") + "'";
-        const valuesUrl = new URL("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(connection.spreadsheetId) + "/values/" + encodeURIComponent(range));
-        valuesUrl.searchParams.set("majorDimension", "ROWS");
-        valuesUrl.searchParams.set("valueRenderOption", "FORMATTED_VALUE");
-        const valuesResponse = await fetch(valuesUrl, {
-            headers: { Authorization: "Bearer " + tokenData.access_token },
-            signal: AbortSignal.timeout(30000)
-        });
+        const authHeaders = { Authorization: "Bearer " + tokenData.access_token };
+        const metadataUrl = new URL("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(connection.spreadsheetId));
+        metadataUrl.searchParams.set("fields", "properties.title,sheets.properties(sheetId,title,index,gridProperties(rowCount,columnCount))");
+        const metadataResponse = await fetch(metadataUrl, { headers: authHeaders, signal: AbortSignal.timeout(30000) });
+        const metadata = await metadataResponse.json().catch(() => ({}));
+        if (!metadataResponse.ok) {
+            return res.status(502).json({ message: metadata.error?.message || "Unable to read spreadsheet worksheet tabs." });
+        }
+
+        const worksheets = (metadata.sheets || [])
+            .map((sheet) => sheet.properties)
+            .filter((properties) => properties && properties.title)
+            .sort((a, b) => Number(a.index || 0) - Number(b.index || 0));
+        if (!worksheets.length) return res.status(422).json({ message: "No worksheets were found in this spreadsheet." });
+
+        const ranges = worksheets.map((sheet) => "'" + sheet.title.replace(/'/g, "''") + "'");
+        const batchUrl = new URL("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(connection.spreadsheetId) + "/values:batchGet");
+        batchUrl.searchParams.set("majorDimension", "ROWS");
+        batchUrl.searchParams.set("valueRenderOption", "FORMATTED_VALUE");
+        ranges.forEach((range) => batchUrl.searchParams.append("ranges", range));
+        const valuesResponse = await fetch(batchUrl, { headers: authHeaders, signal: AbortSignal.timeout(60000) });
         const valuesData = await valuesResponse.json().catch(() => ({}));
         if (!valuesResponse.ok) {
             return res.status(502).json({ message: valuesData.error?.message || "Google Sheets could not return worksheet values." });
         }
 
-        const values = Array.isArray(valuesData.values) ? valuesData.values : [];
-        const maxColumns = values.reduce((max, row) => Math.max(max, Array.isArray(row) ? row.length : 0), 0);
-        const headerIndex = Math.max(0, Math.min(Number(connection.headerRow || 1) - 1, Math.max(values.length - 1, 0)));
-        const headers = values[headerIndex] || [];
-        const [snapshot] = await GoogleSheetImport.findOrCreate({
-            where: { connectionId: connection.id, worksheetName: range.slice(1, -1).replace(/''/g, "'") },
-            defaults: {
-                connectionId: connection.id,
-                worksheetName: range.slice(1, -1).replace(/''/g, "'"),
-                spreadsheetName: connection.spreadsheetName,
+        const valueRanges = valuesData.valueRanges || [];
+        const importedAt = new Date();
+        const saved = [];
+        for (let index = 0; index < worksheets.length; index += 1) {
+            const worksheet = worksheets[index];
+            const values = Array.isArray(valueRanges[index]?.values) ? valueRanges[index].values : [];
+            const maxColumns = Math.max(
+                Number(worksheet.gridProperties?.columnCount || 0),
+                values.reduce((max, row) => Math.max(max, Array.isArray(row) ? row.length : 0), 0)
+            );
+            const headerIndex = Math.max(0, Math.min(Number(connection.headerRow || 1) - 1, Math.max(values.length - 1, 0)));
+            const headers = values[headerIndex] || [];
+            const [snapshot] = await GoogleSheetImport.findOrCreate({
+                where: { connectionId: connection.id, worksheetName: worksheet.title },
+                defaults: {
+                    connectionId: connection.id,
+                    worksheetName: worksheet.title,
+                    spreadsheetName: metadata.properties?.title || connection.spreadsheetName,
+                    headers,
+                    rows: values,
+                    rowCount: values.length,
+                    columnCount: maxColumns,
+                    importedAt
+                }
+            });
+            await snapshot.update({
+                spreadsheetName: metadata.properties?.title || connection.spreadsheetName,
                 headers,
                 rows: values,
                 rowCount: values.length,
                 columnCount: maxColumns,
-                importedAt: new Date()
-            }
+                importedAt
+            });
+            saved.push(snapshot);
+        }
+
+        await connection.update({
+            spreadsheetName: metadata.properties?.title || connection.spreadsheetName,
+            worksheetName: worksheets[0].title,
+            status: "active"
         });
-        await snapshot.update({
-            spreadsheetName: connection.spreadsheetName,
-            headers,
-            rows: values,
-            rowCount: values.length,
-            columnCount: maxColumns,
-            importedAt: new Date()
-        });
-        await connection.update({ worksheetName: range.slice(1, -1).replace(/''/g, "'"), status: "active" });
         return res.json({
-            message: "Spreadsheet imported exactly as returned by Google Sheets. Original column order and cell values were preserved.",
-            import: snapshot
+            message: "All " + saved.length + " worksheets were imported and saved without changing their original columns or row order.",
+            spreadsheetName: metadata.properties?.title || connection.spreadsheetName,
+            worksheetCount: saved.length,
+            imports: saved
         });
     } catch (error) {
-        console.error("Google Sheets raw import failed:", error.message);
-        return res.status(500).json({ message: error.message || "Unable to import spreadsheet data." });
+        console.error("Google Sheets full workbook import failed:", error.message);
+        return res.status(500).json({ message: error.message || "Unable to import all spreadsheet worksheets." });
     }
 };
 
