@@ -18,8 +18,8 @@ function reconcileWorkbook(records) {
       daily.set(k, item);
     }
     if (row.period_label && row.branch_name) {
-      const k = key(row.period_label, row.branch_name);
-      const item = weekly.get(k) || { period_label: row.period_label, branch: row.branch_name, work: 0, commission: 0, balance: null, collections: 0, tips: null, expenses: null };
+      const k = key(row.source_sheet || "Unknown worksheet", row.period_label, row.branch_name);
+      const item = weekly.get(k) || { source_sheet: row.source_sheet || "Unknown worksheet", period_label: row.period_label, branch: row.branch_name, work: 0, commission: 0, balance: null, collections: 0, tips: null, expenses: null };
       if (row.entry_type === "service_work") item.work += Number(row.amount || 0);
       if (row.entry_type === "staff_commission") item.commission += Number(row.amount || 0);
       if (row.entry_type === "adjustment" && row.reconciliation_only) item.balance = Number(row.amount || 0);
