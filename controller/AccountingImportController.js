@@ -1,13 +1,13 @@
 const { Op } = require("sequelize");
 const sequelize = require("../config/db");
-const { GoogleSheetImport } = require("../models/GoogleSheets");
+const { GoogleSheetImport, GoogleSpreadsheetConnection, GoogleIntegration } = require("../models/GoogleSheets");
 const { AccountingBranch, AccountingPeriod, AccountingEntry, AccountingAuditLog } = require("../models/Accounting");
 
 const TYPES = new Set(["service_work","staff_commission","staff_tip","collection","branch_expense","shared_overhead","staff_deduction","staff_tip_payout","adjustment"]);
 const clean = value => value === null || value === undefined ? "" : String(value).trim();
 const parseAmount = value => {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  const raw = clean(value).replace(/[₦$£€,s]/g, "");
+  const raw = clean(value).replace(/[₦$£€,\\s]/g, "");
   if (!raw || !/^-?\d+(\.\d+)?$/.test(raw)) return null;
   const n = Number(raw); return Number.isFinite(n) ? n : null;
 };
