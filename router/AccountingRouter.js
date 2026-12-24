@@ -17,6 +17,7 @@ router.get("/accounting/staff-tips/unallocated", AccountingTip.getUnallocatedTip
 router.post("/accounting/staff-tips/allocations", AccountingTip.createTipAllocation);
 router.post("/accounting/staff-tips/payout-requests", AccountingTip.requestTipPayout);
 router.post("/accounting/import/preview", AccountingImport.preview);
+router.get("/accounting/workbook/auto-analysis", AccountingWorkbookImport.getAutomaticWorkbookAnalysis);
 router.post("/accounting/workbook/preview", AccountingWorkbookImport.previewWorkbook);
 router.post("/accounting/workbook/commit-drafts", AccountingWorkbookImport.commitWorkbookDrafts);
 router.post("/accounting/import/commit", AccountingImport.commit);
