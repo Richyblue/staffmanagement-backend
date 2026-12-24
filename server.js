@@ -19,6 +19,7 @@ const ExpensisRouter = require("./router/ExpensisRouter");
 const CustomerRouter = require("./router/CustomerRouter");
 const FileRouter = require("./router/FileRouter");
 const GoogleSheetsRouter = require("./router/GoogleSheetsRouter");
+const AccountingRouter = require("./router/AccountingRouter");
 const { runWorker: runGoogleSheetsWorker } = require("./workers/googleSheetsWorker");
 
 const appOrigins = (process.env.CORS_ORIGINS ||
@@ -77,6 +78,7 @@ app.use('/api/v1/', ExpensisRouter);
 app.use('/api/v1/', CustomerRouter);
 app.use('/api/v1/', FileRouter);
 app.use('/api/v1/', GoogleSheetsRouter);
+app.use('/api/v1/', AccountingRouter);
 
 sequelize.sync()
     .then(() => {
