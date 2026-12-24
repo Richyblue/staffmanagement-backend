@@ -154,3 +154,74 @@ exports.previewWorkbook = async (req, res) => {
     return res.status(500).json({ success: false, message: "Unable to preview accounting workbook." });
   }
 };
+
+
+exports.getAutomaticWorkbookAnalysis = async (req, res) => {
+  try {
+    const integrations = await GoogleIntegration.findAll({
+      where: { userId: req.user.id },
+      attributes: ["id", "status", "googleEmail"]
+    });
+    const integrationIds = integrations.map(item => item.id);
+    if (!integrationIds.length) {
+      return res.json({ success:true, has_data:false, workbooks:[], worksheet_count:0, parsed_count:0, detections:[], reconciliation:{daily:[],weekly:[],issues:[],controls:{}}, notice:"No Google Sheets connection is linked to this administrator account yet." });
+    }
+    const connections = await GoogleSpreadsheetConnection.findAll({
+      where: { integrationId: integrationIds },
+      attributes: ["id","integrationId","spreadsheetId","spreadsheetName","status","createdAt"]
+    });
+    const connectionIds = connections.map(item => item.id);
+    if (!connectionIds.length) {
+      return res.json({ success:true, has_data:false, workbooks:[], worksheet_count:0, parsed_count:0, detections:[], reconciliation:{daily:[],weekly:[],issues:[],controls:{}}, notice:"No spreadsheets have been registered yet. Add a workbook in Google Sheets Integrations." });
+    }
+    const imports = await GoogleSheetImport.findAll({
+      where: { connectionId: connectionIds },
+      order: [["importedAt","DESC"],["worksheetName","ASC"]],
+      attributes: ["id","connectionId","worksheetName","spreadsheetName","rows","rowCount","columnCount","importedAt"]
+    });
+    const connectionMap = new Map(connections.map(item => [item.id,item]));
+    const grouped = new Map();
+    for (const item of imports) {
+      if (!grouped.has(item.connectionId)) grouped.set(item.connectionId,[]);
+      grouped.get(item.connectionId).push(item);
+    }
+    const workbooks = [];
+    const allRecords = [];
+    const detections = [];
+    const issues = [];
+    const ignoredSheets = [];
+    for (const [connectionId, sheets] of grouped.entries()) {
+      const parsed = parseWorkbook(sheets.map(item => ({worksheetName:item.worksheetName,rows:item.rows})));
+      const connection = connectionMap.get(connectionId);
+      allRecords.push(...parsed.records);
+      issues.push(...parsed.issues);
+      ignoredSheets.push(...parsed.ignored_sheets);
+      detections.push(...(parsed.detections || []));
+      workbooks.push({
+        connection_id: connectionId,
+        spreadsheet_name: connection?.spreadsheetName || sheets[0]?.spreadsheetName || "Imported workbook",
+        connection_status: connection?.status || "unknown",
+        worksheet_count: sheets.length,
+        imported_at: sheets.reduce((latest,item) => !latest || new Date(item.importedAt)>new Date(latest) ? item.importedAt : latest,null),
+        parsed_count: parsed.records.length,
+        issue_count: parsed.issues.length
+      });
+    }
+    const reconciliation = reconcileWorkbook(allRecords);
+    return res.json({
+      success:true,
+      has_data:imports.length>0,
+      workbooks,
+      worksheet_count:imports.length,
+      parsed_count:allRecords.length,
+      detections,
+      reconciliation,
+      issues,
+      ignored_sheets:ignoredSheets,
+      notice:"Automatically loaded from saved Google Sheets imports belonging to your administrator account. These figures are source analysis only; they do not alter posted accounting entries."
+    });
+  } catch (error) {
+    console.error("Automatic accounting workbook analysis failed:",error);
+    return res.status(500).json({success:false,message:"Unable to automatically load imported spreadsheet analysis."});
+  }
+};
