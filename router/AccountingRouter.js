@@ -11,6 +11,7 @@ router.use("/accounting", authMiddleware, requireAdmin);
 router.get("/accounting/branches", Accounting.listBranches);
 router.post("/accounting/import/preview", AccountingImport.preview);
 router.post("/accounting/workbook/preview", AccountingWorkbookImport.previewWorkbook);
+router.post("/accounting/workbook/commit-drafts", AccountingWorkbookImport.commitWorkbookDrafts);
 router.post("/accounting/import/commit", AccountingImport.commit);
 router.get("/accounting/periods", Accounting.listPeriods);
 router.post("/accounting/periods", Accounting.createPeriod);
