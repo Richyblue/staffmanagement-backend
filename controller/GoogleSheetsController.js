@@ -145,7 +145,7 @@ exports.oauthCallback = async (req, res) => {
 
         const tokenInfoResponse = await fetch("https://oauth2.googleapis.com/tokeninfo?access_token=" + encodeURIComponent(tokenData.access_token));
         const tokenInfo = tokenInfoResponse.ok ? await tokenInfoResponse.json() : {};
-        const grantedScopes = String(tokenInfo.scope || tokenData.scope || "").split(/\\s+/).filter(Boolean);
+        const grantedScopes = String(tokenInfo.scope || tokenData.scope || "").split(/\s+/).filter(Boolean);
         const requiredSheetsScope = "https://www.googleapis.com/auth/spreadsheets";
         if (!grantedScopes.includes(requiredSheetsScope)) {
             console.error("Google OAuth completed without the required Sheets scope.", {
