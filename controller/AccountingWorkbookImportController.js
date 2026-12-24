@@ -1,6 +1,7 @@
 const { GoogleSheetImport, GoogleSpreadsheetConnection, GoogleIntegration } = require("../models/GoogleSheets");
 const { AccountingBranch, AccountingPeriod } = require("../models/Accounting");
 const { parseWorkbook } = require("../services/accountingWorkbookParser");
+const { reconcileWorkbook } = require("../services/accountingWorkbookReconciliation");
 
 const clean = value => value === null || value === undefined ? "" : String(value).trim().toLowerCase();
 
@@ -45,10 +46,11 @@ exports.previewWorkbook = async (req, res) => {
       worksheet_count: imports.length,
       parsed_count: rows.length,
       issue_count: parsed.issues.length,
+      reconciliation: reconcileWorkbook(rows),
       rows: rows.slice(0, 1000),
       issues: parsed.issues,
       ignored_sheets: parsed.ignored_sheets,
-      notice: "Preview only. No accounting entries were created or posted. Weekly period labels and staff names require review before any ledger import."
+      notice: "Preview and reconciliation only. No accounting entries were created or posted. Weekly periods, staff allocation, expense detail and collection variances require review before any ledger import."
     });
   } catch (error) {
     console.error("Accounting workbook preview failed:", error);
